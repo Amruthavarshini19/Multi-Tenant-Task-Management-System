@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Mail, Lock, Building2, Loader2, ArrowRight, KeyRound, CheckCircle2 } from 'lucide-react';
+import { LayoutDashboard, Mail, Lock, Building2, Loader2, ArrowRight, KeyRound, CheckCircle2, MailCheck } from 'lucide-react';
+import { emailProblem } from '../utils/email';
 import ThemeToggle from '../components/ThemeToggle';
 
 const Auth = () => {
@@ -10,6 +11,9 @@ const Auth = () => {
   const [error, setError] = useState('');
   const [forgotSuccess, setForgotSuccess] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
+  const [registeredEmail, setRegisteredEmail] = useState('');   // shows "check your inbox" after sign-up
+  const [unverifiedEmail, setUnverifiedEmail] = useState('');   // login blocked until verified
+  const [resendState, setResendState] = useState('idle');       // idle | sending | sent
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -23,8 +27,17 @@ const Auth = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true);
     setError('');
+    setUnverifiedEmail('');
+    if (mode !== 'login') {
+      const problem = emailProblem(mode === 'forgot' ? forgotEmail : formData.email);
+      if (problem) { setError(problem); return; }
+    }
+    if (mode === 'register' && formData.password.length < 8) {
+      setError('Password must be at least 8 characters');
+      return;
+    }
+    setLoading(true);
     try {
       if (mode === 'forgot') {
         await fetch('/api/auth/forgot-password', {
@@ -37,14 +50,33 @@ const Auth = () => {
       }
       if (isLogin) {
         await login(formData.email, formData.password);
+        navigate('/dashboard');
       } else {
-        await register(formData);
+        const data = await register(formData);
+        setRegisteredEmail(data.email || formData.email);
+        setResendState('idle');
       }
-      navigate('/dashboard');
     } catch (err) {
+      if (err.response?.data?.code === 'EMAIL_NOT_VERIFIED') {
+        setUnverifiedEmail(formData.email);
+        setResendState('idle');
+      }
       setError(err.response?.data?.error || err.message || 'Authentication failed');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const resendVerification = async (email) => {
+    setResendState('sending');
+    try {
+      await fetch('/api/auth/resend-verification', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+    } finally {
+      setResendState('sent');
     }
   };
 
@@ -98,8 +130,37 @@ const Auth = () => {
 
         <div className="w-full max-w-[400px] space-y-8">
 
-          {/* ── Forgot Password Success Screen ───────────────────────── */}
-          {mode === 'forgot' && forgotSuccess ? (
+          {/* ── Sign-up: verify your email ───────────────────────────── */}
+          {registeredEmail ? (
+            <div className="text-center space-y-6">
+              <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto">
+                <MailCheck className="w-8 h-8 text-primary" />
+              </div>
+              <div>
+                <h2 className="text-2xl font-bold">Verify your email</h2>
+                <p className="text-muted-foreground mt-2 text-sm">
+                  We've sent a verification link to <span className="font-semibold text-foreground">{registeredEmail}</span>.
+                  Click it to activate your workspace, then sign in. The link expires in 24 hours.
+                </p>
+              </div>
+              <button
+                onClick={() => { setRegisteredEmail(''); setMode('login'); setError(''); setFormData({ ...formData, password: '' }); }}
+                className="w-full h-12 rounded-xl bg-primary text-primary-foreground font-semibold hover:opacity-90 transition-opacity"
+              >
+                Back to Sign In
+              </button>
+              <p className="text-sm text-muted-foreground">
+                Didn't get it?
+                <button
+                  disabled={resendState !== 'idle'}
+                  onClick={() => resendVerification(registeredEmail)}
+                  className="ml-1 text-primary font-semibold hover:underline disabled:opacity-60 disabled:no-underline"
+                >
+                  {resendState === 'sent' ? 'Sent again' : resendState === 'sending' ? 'Sending…' : 'Resend link'}
+                </button>
+              </p>
+            </div>
+          ) : mode === 'forgot' && forgotSuccess ? (
             <div className="text-center space-y-6">
               <div className="w-16 h-16 rounded-2xl bg-green-500/10 flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-8 h-8 text-green-500" />
@@ -217,7 +278,8 @@ const Auth = () => {
                     type="password"
                     required
                     className="pl-10 h-12 rounded-xl bg-secondary/30"
-                    placeholder="••••••••"
+                    placeholder={isLogin ? '••••••••' : 'At least 8 characters'}
+                    minLength={isLogin ? undefined : 8}
                     value={formData.password}
                     onChange={(e) => setFormData({...formData, password: e.target.value})}
                   />
@@ -227,6 +289,16 @@ const Auth = () => {
             {error && (
               <div className="p-3 rounded-lg bg-destructive/10 text-destructive text-sm font-medium">
                 {error}
+                {unverifiedEmail && (
+                  <button
+                    type="button"
+                    disabled={resendState !== 'idle'}
+                    onClick={() => resendVerification(unverifiedEmail)}
+                    className="block mt-2 text-primary font-semibold hover:underline disabled:opacity-60 disabled:no-underline"
+                  >
+                    {resendState === 'sent' ? 'Verification link sent — check your inbox' : resendState === 'sending' ? 'Sending…' : 'Resend verification link'}
+                  </button>
+                )}
               </div>
             )}
 

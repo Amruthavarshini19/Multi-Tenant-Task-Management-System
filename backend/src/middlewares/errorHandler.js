@@ -6,6 +6,8 @@ export const errorHandler = (err, req, res, next) => {
     
     res.status(statusCode).json({
         error: message,
+        // App-defined codes like EMAIL_NOT_VERIFIED (never database error codes)
+        code: typeof err.code === "string" && /^[A-Z][A-Z_]+$/.test(err.code) ? err.code : undefined,
         stack: process.env.NODE_ENV === 'development' ? err.stack : undefined
     });
 };

@@ -100,14 +100,19 @@ const AuditLogs = () => {
                       </div>
                       <div>
                         <div className="flex items-center gap-3">
-                          <span className="font-bold text-sm">System Actor</span>
+                          <span className="font-bold text-sm">{log.actor_email || 'Deleted user'}</span>
+                          {log.actor_role && (
+                            <span className="text-[10px] font-semibold uppercase text-muted-foreground">{log.actor_role}</span>
+                          )}
                           <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full border ${getActionStyles(log.action)}`}>
                             {log.action}
                           </span>
                         </div>
                         <p className="text-sm text-muted-foreground mt-1 flex items-center gap-2">
                           <span className="font-medium text-foreground capitalize">{log.entity_type}</span> 
-                          ID: {log.entity_id.split('-')[0]}...
+                          {log.entity_type === 'user' && log.diff?.email
+                            ? log.diff.email
+                            : <>ID: {log.entity_id.split('-')[0]}...</>}
                           {log.diff && <span className="text-[10px] bg-secondary px-1.5 py-0.5 rounded italic">Has Details</span>}
                         </p>
                       </div>

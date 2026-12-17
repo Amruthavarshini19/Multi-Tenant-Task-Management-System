@@ -9,8 +9,9 @@ const taskRouter = Router();
 taskRouter.use(authenticate, tenantScope);
 
 taskRouter.get("/", taskController.getTasks);
-taskRouter.post("/", authorize("admin", "member"), taskController.createTask);
+// Only admins create and delete tasks; members can update status on tasks assigned to them
+taskRouter.post("/", authorize("admin"), taskController.createTask);
 taskRouter.put("/:id", authorize("admin", "member"), taskController.updateTask);
-taskRouter.delete("/:id", authorize("admin", "member"), taskController.deleteTask);
+taskRouter.delete("/:id", authorize("admin"), taskController.deleteTask);
 
 export { taskRouter };

@@ -23,8 +23,8 @@ const ResetPassword = () => {
       setError("Passwords don't match.");
       return;
     }
-    if (newPassword.length < 6) {
-      setError('Password must be at least 6 characters.');
+    if (newPassword.length < 8) {
+      setError('Password must be at least 8 characters.');
       return;
     }
     setLoading(true);
@@ -136,7 +136,7 @@ const ResetPassword = () => {
                       type={showPassword ? 'text' : 'password'}
                       required
                       className="pl-10 pr-10 h-12 rounded-xl bg-secondary/30"
-                      placeholder="Min. 6 characters"
+                      placeholder="Min. 8 characters"
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                     />

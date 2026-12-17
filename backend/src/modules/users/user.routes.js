@@ -3,6 +3,8 @@ import { authenticate } from "../../middlewares/auth.js";
 import { authorize } from "../../middlewares/rbac.js";
 import { db } from "../../config/db.js";
 import bcrypt from "bcryptjs";
+import { assertDeliverableEmail, newVerificationToken, sendInviteEmail } from "../../utils/email.js";
+import { createAuditEntry } from "../audit/audit.service.js";
 
 const userRouter = Router();
 userRouter.use(authenticate);
@@ -23,27 +25,49 @@ userRouter.get("/me", async (req, res, next) => {
 
 // List users in org
 userRouter.get("/", async (req, res) => {
-    const { rows } = await db.query("SELECT id, email, role, created_at FROM users WHERE org_id = $1", [req.user.orgId]);
+    const { rows } = await db.query("SELECT id, email, role, email_verified, created_at FROM users WHERE org_id = $1 ORDER BY created_at", [req.user.orgId]);
     res.json(rows);
 });
 
-// Admin ONLY: create new user (invite)
+// Admin ONLY: create new user (invite). The member must confirm their email
+// via the link we send before they can sign in.
 userRouter.post("/invite", authorize("admin"), async (req, res, next) => {
+    const client = await db.connect();
     try {
-        const { email, role, password } = req.body;
-        const hash = await bcrypt.hash(password, 12);
-        
-        const { rows } = await db.query(
-            "INSERT INTO users (org_id, email, password, role) VALUES ($1, $2, $3, $4) RETURNING id, email, role",
-            [req.user.orgId, email, hash, role || "member"]
+        const { role, password } = req.body;
+        if (!password || String(password).length < 8)
+            return res.status(400).json({ error: "Temporary password must be at least 8 characters" });
+        if (role && !["admin", "member"].includes(role))
+            return res.status(400).json({ error: "Role must be admin or member" });
+
+        const email = await assertDeliverableEmail(req.body.email);
+        const hash = await bcrypt.hash(String(password), 12);
+        const { token, expires } = newVerificationToken();
+
+        await client.query("BEGIN");
+        const { rows: [user] } = await client.query(
+            `INSERT INTO users (org_id, email, password, role, email_verified, verify_token, verify_token_expires)
+             VALUES ($1, $2, $3, $4, FALSE, $5, $6) RETURNING id, email, role, email_verified`,
+            [req.user.orgId, email, hash, role || "member", token, expires]
         );
-        res.status(201).json(rows[0]);
+        // If the invite email can't be delivered, the member isn't created
+        await sendInviteEmail(email, token, req.user.orgName || "your organization");
+        await client.query("COMMIT");
+
+        await createAuditEntry({
+            orgId: req.user.orgId, actorId: req.user.userId, action: "user.invited",
+            entityType: "user", entityId: user.id, diff: { email: user.email, role: user.role }
+        });
+        res.status(201).json(user);
     } catch (e) {
+        await client.query("ROLLBACK").catch(() => {});
         if (e.code === '23505') {
             res.status(409).json({ error: "User with this email already exists" });
         } else {
             next(e);
         }
+    } finally {
+        client.release();
     }
 });
 

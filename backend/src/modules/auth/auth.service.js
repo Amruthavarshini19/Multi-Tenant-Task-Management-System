@@ -1,12 +1,29 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
-import nodemailer from "nodemailer";
 import { db } from "../../config/db.js";
 import { redis } from "../../config/redis.js";
+import {
+    assertDeliverableEmail, normalizeEmail, newVerificationToken, plausibilityProblem,
+    sendVerificationEmail, sendPasswordResetEmail,
+} from "../../utils/email.js";
+
+const httpError = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 
 export async function register({ orgName, email, password }) {
-    // Create org + first admin user atomically
+    orgName = String(orgName || "").trim();
+    if (!orgName) throw httpError(400, "Organization name is required");
+    if (!password || String(password).length < 8)
+        throw httpError(400, "Password must be at least 8 characters");
+
+    // Format, domain and MX checks: only real, deliverable addresses
+    email = await assertDeliverableEmail(email);
+
+    const { rows: [taken] } = await db.query("SELECT id FROM users WHERE email=$1", [email]);
+    if (taken) throw httpError(409, "An account with this email already exists");
+
+    // Create org + first admin user atomically. The account stays inactive until
+    // the email link is clicked; if the email can't be sent, nothing is saved.
     const client = await db.connect();
     try {
         await client.query("BEGIN");
@@ -15,14 +32,22 @@ export async function register({ orgName, email, password }) {
             [orgName, orgName.toLowerCase().replace(/\s+/g, "-")]
         );
         const hash = await bcrypt.hash(password, 12);
-        const { rows: [user] } = await client.query(
-            "INSERT INTO users(org_id,email,password,role) VALUES($1,$2,$3,'admin') RETURNING *",
-            [org.id, email, hash]
+        const { token, expires } = newVerificationToken();
+        await client.query(
+            `INSERT INTO users(org_id, email, password, role, email_verified, verify_token, verify_token_expires)
+             VALUES($1,$2,$3,'admin',FALSE,$4,$5)`,
+            [org.id, email, hash, token, expires]
         );
+        await sendVerificationEmail(email, token);
         await client.query("COMMIT");
-        return await issueTokens(user);
+        return { message: "Check your inbox to verify your email address.", email };
     } catch (e) {
         await client.query("ROLLBACK");
+        if (e.code === "23505") {
+            throw httpError(409, e.constraint?.includes("email")
+                ? "An account with this email already exists"
+                : "An organization with this name already exists. Please choose another name");
+        }
         throw e;
     } finally {
         client.release();
@@ -30,11 +55,48 @@ export async function register({ orgName, email, password }) {
 }
 
 export async function login({ email, password }) {
+    email = normalizeEmail(email);
     const { rows: [user] } = await db.query(
         "SELECT * FROM users WHERE email=$1", [email]);
-    if (!user || !await bcrypt.compare(password, user.password))
-        throw Object.assign(new Error("Invalid credentials"), { status: 401 });
+    if (!user || !user.password || !password || !await bcrypt.compare(String(password), user.password))
+        throw httpError(401, "Invalid credentials");
+    // Accounts created before email checks existed may have fake addresses
+    if (plausibilityProblem(user.email))
+        throw httpError(403, "This account doesn't use a real email address, so it can't sign in. Please sign up again with a real email.");
+    if (!user.email_verified)
+        throw httpError(403, "Please verify your email address before signing in. Check your inbox for the link.",
+            { code: "EMAIL_NOT_VERIFIED" });
     return await issueTokens(user);
+}
+
+// ── Email verification ───────────────────────────────────────────────────────
+export async function verifyEmail(email, token) {
+    email = normalizeEmail(email);
+    const { rows: [user] } = await db.query(
+        "SELECT id, email_verified, verify_token, verify_token_expires FROM users WHERE email=$1", [email]);
+    if (user?.email_verified) return { alreadyVerified: true };
+    if (!user || !token || user.verify_token !== token)
+        throw httpError(400, "This verification link is invalid. Please request a new one.");
+    if (new Date() > new Date(user.verify_token_expires))
+        throw httpError(400, "This verification link has expired. Please request a new one.");
+    await db.query(
+        "UPDATE users SET email_verified=TRUE, verify_token=NULL, verify_token_expires=NULL WHERE id=$1",
+        [user.id]);
+    return { alreadyVerified: false };
+}
+
+export async function resendVerification(email) {
+    email = normalizeEmail(email);
+    const { rows: [user] } = await db.query(
+        "SELECT id, email_verified FROM users WHERE email=$1", [email]);
+    // Respond the same way whether or not the account exists (no enumeration)
+    if (!user || user.email_verified) return;
+    // Throttle: one resend per minute per address
+    if (!(await redis.set(`resend:${email}`, "1", { NX: true, EX: 60 }))) return;
+    const { token, expires } = newVerificationToken();
+    await db.query("UPDATE users SET verify_token=$1, verify_token_expires=$2 WHERE id=$3",
+        [token, expires, user.id]);
+    await sendVerificationEmail(email, token);
 }
 
 export async function logout(token) {
@@ -45,6 +107,7 @@ export async function logout(token) {
 
 // ── Forgot Password ─────────────────────────────────────────────────────────
 export async function forgotPassword(email) {
+    email = normalizeEmail(email);
     const { rows: [user] } = await db.query(
         "SELECT id FROM users WHERE email = $1", [email]
     );
@@ -60,33 +123,12 @@ export async function forgotPassword(email) {
         [token, expires, user.id]
     );
 
-    const resetLink = `${process.env.FRONTEND_URL}/reset-password?token=${token}&email=${encodeURIComponent(email)}`;
-
-    const transporter = nodemailer.createTransport({
-        service: "gmail",
-        auth: {
-            user: process.env.MAIL_USER,
-            pass: process.env.MAIL_PASS,
-        },
-    });
-
-    await transporter.sendMail({
-        from: `"TaskFlow" <${process.env.MAIL_USER}>`,
-        to: email,
-        subject: "Reset your TaskFlow password",
-        html: `
-            <div style="font-family:sans-serif;max-width:480px;margin:auto;padding:32px;background:#0f1117;border-radius:16px;color:#e2e8f0">
-              <h1 style="font-size:24px;font-weight:700;margin-bottom:8px">🔐 Reset your password</h1>
-              <p style="color:#94a3b8;margin-bottom:24px">We received a request to reset the password for your TaskFlow account. Click the button below — this link expires in <strong>1 hour</strong>.</p>
-              <a href="${resetLink}" style="display:inline-block;padding:14px 28px;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;border-radius:10px;text-decoration:none;font-weight:600;font-size:15px">Reset Password</a>
-              <p style="color:#64748b;font-size:12px;margin-top:24px">If you didn't request this, you can safely ignore this email. Your password will not change.</p>
-            </div>
-        `,
-    });
+    await sendPasswordResetEmail(email, token);
 }
 
 // ── Reset Password ───────────────────────────────────────────────────────────
 export async function resetPassword(email, token, newPassword) {
+    email = normalizeEmail(email);
     const { rows: [user] } = await db.query(
         "SELECT id, reset_token, reset_token_expires FROM users WHERE email = $1",
         [email]
@@ -100,7 +142,8 @@ export async function resetPassword(email, token, newPassword) {
 
     const hash = await bcrypt.hash(newPassword, 12);
     await db.query(
-        "UPDATE users SET password = $1, reset_token = NULL, reset_token_expires = NULL WHERE id = $2",
+        // Using the emailed reset link also proves the user owns the inbox
+        "UPDATE users SET password = $1, reset_token = NULL, reset_token_expires = NULL, email_verified = TRUE WHERE id = $2",
         [hash, user.id]
     );
 }
@@ -112,6 +155,13 @@ export async function oauthCallback({ provider, profile, orgId }) {
         [profile.id, provider]
     );
     if (existing) return await issueTokens(existing);
+
+    // Only accept an email that the provider itself has verified
+    const emailObj = profile.emails?.[0];
+    const providerVerified = emailObj?.verified === true || emailObj?.verified === "true"
+        || profile._json?.email_verified === true;
+    if (!emailObj?.value || !providerVerified)
+        throw httpError(403, "Your Google account has no verified email address");
 
     const client = await db.connect();
     try {
@@ -129,15 +179,16 @@ export async function oauthCallback({ provider, profile, orgId }) {
             targetOrgId = org.id;
         }
 
-        const email = (profile.emails?.[0]?.value || `${profile.id}@${provider}.com`).toLowerCase();
+        const email = normalizeEmail(emailObj.value);
         
         // Atomic Upsert: Link to existing account or create new one
         const { rows: [user] } = await client.query(
-            `INSERT INTO users (org_id, email, role, oauth_provider, oauth_sub)
-             VALUES ($1, $2, $3, $4, $5)
+            `INSERT INTO users (org_id, email, role, oauth_provider, oauth_sub, email_verified)
+             VALUES ($1, $2, $3, $4, $5, TRUE)
              ON CONFLICT (email) DO UPDATE SET
                 oauth_provider = EXCLUDED.oauth_provider,
-                oauth_sub = EXCLUDED.oauth_sub
+                oauth_sub = EXCLUDED.oauth_sub,
+                email_verified = TRUE
              RETURNING id, org_id, email, role`,
             [targetOrgId, email, orgId ? 'member' : 'admin', provider, profile.id]
         );

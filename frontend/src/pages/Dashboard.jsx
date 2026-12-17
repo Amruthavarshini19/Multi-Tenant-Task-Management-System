@@ -22,7 +22,7 @@ const Dashboard = () => {
   const { user } = useAuth();
   const [tasks, setTasks] = useState([]);
   const [activities, setActivities] = useState([]);
-  const [stats, setStats] = useState({ total: 0, pending: 0, completed: 0 });
+  const [stats, setStats] = useState({ total: 0, todo: 0, inProgress: 0, completed: 0, overdue: 0 });
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -37,10 +37,14 @@ const Dashboard = () => {
       setTasks(tasksData);
       setActivities(auditRes.data || []);
       
-      const total = tasksData.length || 0;
-      const pending = tasksData.filter(t => t.status !== 'done').length || 0;
-      const completed = tasksData.filter(t => t.status === 'done').length || 0;
-      setStats({ total, pending, completed });
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      setStats({
+        total: tasksData.length,
+        todo: tasksData.filter(t => t.status === 'todo').length,
+        inProgress: tasksData.filter(t => t.status === 'in_progress').length,
+        completed: tasksData.filter(t => t.status === 'done').length,
+        overdue: tasksData.filter(t => t.status !== 'done' && t.due_date && new Date(t.due_date) < today).length,
+      });
     } catch (err) {
       console.error(err);
     } finally {
@@ -52,14 +56,21 @@ const Dashboard = () => {
     fetchData();
   }, []);
 
-  const StatCard = ({ title, value, icon: Icon, color, trend }) => (
+  const completionRate = stats.total ? `${Math.round((stats.completed / stats.total) * 100)}%` : '—';
+
+  const StatCard = ({ title, value, icon: Icon, color, note, noteTone = 'neutral' }) => (
     <div className="premium-card p-6 rounded-2xl relative overflow-hidden group">
       <div className={`absolute top-0 right-0 w-32 h-32 -mr-16 -mt-16 rounded-full opacity-10 group-hover:scale-110 transition-transform duration-500`} style={{ backgroundColor: color }} />
       <div className="flex items-center justify-between mb-4">
         <div className={`p-3 rounded-xl`} style={{ backgroundColor: `${color}15`, color: color }}>
           <Icon className="w-6 h-6" />
         </div>
-        <span className="text-xs font-bold text-green-500 bg-green-500/10 px-2 py-0.5 rounded-full">{trend}</span>
+        {note && (
+          <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+            noteTone === 'warn' ? 'text-orange-500 bg-orange-500/10'
+            : noteTone === 'good' ? 'text-green-500 bg-green-500/10'
+            : 'text-muted-foreground bg-secondary'}`}>{note}</span>
+        )}
       </div>
       <div>
         <p className="text-sm text-muted-foreground font-medium">{title}</p>
@@ -104,7 +115,7 @@ const Dashboard = () => {
                 <h5 className="font-bold text-sm mb-1">{task.title}</h5>
                 <p className="text-xs text-muted-foreground line-clamp-2 mb-3">{task.description}</p>
                 <div className="flex items-center justify-between pt-3 border-t border-border/50">
-                  <span className="text-[10px] font-bold uppercase text-primary/70">{new Date(task.due_date).toLocaleDateString()}</span>
+                  <span className="text-[10px] font-bold uppercase text-primary/70">{task.due_date ? new Date(task.due_date).toLocaleDateString() : 'No due date'}</span>
                   <select 
                     className="text-[10px] uppercase font-bold bg-secondary/50 border-none rounded cursor-pointer px-1 py-0.5"
                     value={task.status}
@@ -147,13 +158,15 @@ const Dashboard = () => {
               />
             </div>
             <ThemeToggle />
-            <button 
-              onClick={() => setIsModalOpen(true)}
-              className="bg-primary text-primary-foreground h-10 px-4 rounded-xl font-semibold text-sm flex items-center gap-2 hover:opacity-90 active:scale-95 transition-all"
-            >
-              <Plus className="w-4 h-4" />
-              <span className="hidden sm:inline">New Task</span>
-            </button>
+            {user?.role === 'admin' && (
+              <button 
+                onClick={() => setIsModalOpen(true)}
+                className="bg-primary text-primary-foreground h-10 px-4 rounded-xl font-semibold text-sm flex items-center gap-2 hover:opacity-90 active:scale-95 transition-all"
+              >
+                <Plus className="w-4 h-4" />
+                <span className="hidden sm:inline">New Task</span>
+              </button>
+            )}
           </div>
         </header>
 
@@ -166,9 +179,12 @@ const Dashboard = () => {
         <div className="p-8 space-y-8 max-w-7xl mx-auto">
           {/* Stats Grid */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <StatCard title="Total Workload" value={stats.total} icon={CheckSquare} color="#9d4edd" trend="+12%" trendColor="green" />
-            <StatCard title="Active Sprints" value={stats.pending} icon={Clock} color="#ff9f1c" trend="+2" />
-            <StatCard title="Success Rate" value="98%" icon={CheckCircle2} color="#2ec4b6" trend="High" />
+            <StatCard title="Total Tasks" value={stats.total} icon={CheckSquare} color="#9d4edd"
+              note={`${stats.todo} to do`} />
+            <StatCard title="In Progress" value={stats.inProgress} icon={Clock} color="#ff9f1c"
+              note={stats.overdue ? `${stats.overdue} overdue` : 'None overdue'} noteTone={stats.overdue ? 'warn' : 'good'} />
+            <StatCard title="Completion Rate" value={completionRate} icon={CheckCircle2} color="#2ec4b6"
+              note={`${stats.completed} done`} noteTone={stats.completed ? 'good' : 'neutral'} />
           </div>
 
           <div className="grid lg:grid-cols-3 gap-8">
@@ -208,6 +224,7 @@ const Dashboard = () => {
                       </div>
                       <div className="text-sm">
                         <p className="font-semibold text-xs tracking-wider uppercase text-primary/80">{act.action}</p>
+                        <p className="text-xs font-medium mt-0.5">{act.actor_email || 'Deleted user'}</p>
                         <p className="text-xs text-muted-foreground mt-1">{new Date(act.created_at).toLocaleString()}</p>
                       </div>
                     </div>

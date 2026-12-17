@@ -10,3 +10,6 @@ yarn-error.log*
 .idea/
 .vscode/
 *.local
+
+# Local-only test logins
+LOCAL_TEST_ACCOUNTS.md

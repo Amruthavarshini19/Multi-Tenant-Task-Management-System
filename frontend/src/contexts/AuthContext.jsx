@@ -40,11 +40,9 @@ export const AuthProvider = ({ children }) => {
     return data;
   };
 
+  // Sign-up doesn't log in: the account is activated by the emailed verification link
   const register = async (userData) => {
     const { data } = await axios.post('/api/auth/register', userData);
-    localStorage.setItem('accessToken', data.accessToken);
-    axios.defaults.headers.common['Authorization'] = `Bearer ${data.accessToken}`;
-    setUser(data.user);
     return data;
   };
 

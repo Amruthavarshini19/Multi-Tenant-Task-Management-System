@@ -11,6 +11,8 @@ authRouter.post("/login", authController.login);
 authRouter.post("/logout", authController.logout);
 authRouter.post("/forgot-password", authController.forgotPassword);
 authRouter.post("/reset-password", authController.resetPassword);
+authRouter.post("/verify-email", authController.verifyEmail);
+authRouter.post("/resend-verification", authController.resendVerification);
 
 // OAuth Google setup (Brownie points)
 // OAuth Google setup
