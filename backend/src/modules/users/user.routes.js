@@ -1,106 +1,71 @@
 import { Router } from "express";
+import bcrypt from "bcryptjs";
 import { authenticate } from "../../middlewares/auth.js";
 import { authorize } from "../../middlewares/rbac.js";
 import { db } from "../../config/db.js";
-import bcrypt from "bcryptjs";
-import { assertDeliverableEmail, newVerificationToken, sendInviteEmail } from "../../utils/email.js";
-import { createAuditEntry } from "../audit/audit.service.js";
 import { asyncWrap } from "../../middlewares/errorHandler.js";
 import { revokeAllSessions } from "../auth/session.service.js";
+import { listMembers, changeRole, removeMember } from "./members.service.js";
+import { httpError, isUuid } from "../../utils/http.js";
 
 const userRouter = Router();
 userRouter.use(authenticate);
 
-// Get current user profile
-userRouter.get("/me", async (req, res, next) => {
-    try {
-        const { rows } = await db.query(
-            "SELECT id, email, role, org_id, created_at FROM users WHERE id = $1",
-            [req.user.userId]
-        );
-        if (!rows[0]) return res.status(404).json({ error: "User not found" });
-        res.json(rows[0]);
-    } catch (e) {
-        next(e);
-    }
-});
-
-// List users in org
-userRouter.get("/", asyncWrap(async (req, res) => {
-    const { rows } = await db.query("SELECT id, email, role, email_verified, created_at FROM users WHERE org_id = $1 ORDER BY created_at", [req.user.orgId]);
-    res.json(rows);
+// Current user's profile, in the current workspace
+userRouter.get("/me", asyncWrap(async (req, res) => {
+    const { rows: [me] } = await db.query(
+        `SELECT u.id, u.email, u.notify_email, u.created_at, (u.password IS NOT NULL) AS has_password,
+                m.role, m.org_id
+         FROM users u JOIN memberships m ON m.user_id = u.id AND m.org_id = $2
+         WHERE u.id = $1`, [req.user.userId, req.user.orgId]);
+    if (!me) throw httpError(404, "User not found");
+    res.json(me);
 }));
 
-// Admin ONLY: create new user (invite). The member must confirm their email
-// via the link we send before they can sign in.
-userRouter.post("/invite", authorize("admin"), async (req, res, next) => {
-    const client = await db.connect();
-    try {
-        const { role, password } = req.body;
-        if (!password || String(password).length < 8)
-            return res.status(400).json({ error: "Temporary password must be at least 8 characters" });
-        if (role && !["admin", "member"].includes(role))
-            return res.status(400).json({ error: "Role must be admin or member" });
+// Personal settings
+userRouter.patch("/me", asyncWrap(async (req, res) => {
+    const { notifyEmail } = req.body;
+    if (typeof notifyEmail !== "boolean") throw httpError(400, "notifyEmail must be true or false");
+    await db.query("UPDATE users SET notify_email = $2 WHERE id = $1", [req.user.userId, notifyEmail]);
+    res.json({ notify_email: notifyEmail });
+}));
 
-        const email = await assertDeliverableEmail(req.body.email);
-        const hash = await bcrypt.hash(String(password), 12);
-        const { token, expires } = newVerificationToken();
+// Members of the current workspace
+userRouter.get("/", asyncWrap(async (req, res) => {
+    res.json(await listMembers(req.user.orgId));
+}));
 
-        await client.query("BEGIN");
-        const { rows: [user] } = await client.query(
-            `INSERT INTO users (org_id, email, password, role, email_verified, verify_token, verify_token_expires)
-             VALUES ($1, $2, $3, $4, FALSE, $5, $6) RETURNING id, email, role, email_verified`,
-            [req.user.orgId, email, hash, role || "member", token, expires]
-        );
-        // If the invite email can't be delivered, the member isn't created
-        await sendInviteEmail(email, token, req.user.orgName || "your organization");
-        await client.query("COMMIT");
+// Admin: change someone's role
+userRouter.patch("/:id/role", authorize("admin"), asyncWrap(async (req, res) => {
+    if (!isUuid(req.params.id)) throw httpError(400, "Invalid user ID");
+    res.json(await changeRole({ orgId: req.user.orgId, actorId: req.user.userId, userId: req.params.id, role: req.body.role }));
+}));
 
-        await createAuditEntry({
-            orgId: req.user.orgId, actorId: req.user.userId, action: "user.invited",
-            entityType: "user", entityId: user.id, diff: { email: user.email, role: user.role }
-        });
-        res.status(201).json(user);
-    } catch (e) {
-        await client.query("ROLLBACK").catch(() => {});
-        if (e.code === '23505') {
-            res.status(409).json({ error: "User with this email already exists" });
-        } else {
-            next(e);
-        }
-    } finally {
-        client.release();
-    }
-});
+// Admin: remove someone from the workspace
+userRouter.delete("/:id", authorize("admin"), asyncWrap(async (req, res) => {
+    if (!isUuid(req.params.id)) throw httpError(400, "Invalid user ID");
+    if (req.params.id === req.user.userId)
+        throw httpError(400, "To leave the workspace yourself, use Leave workspace in Settings");
+    await removeMember({ orgId: req.user.orgId, actorId: req.user.userId, userId: req.params.id });
+    res.status(204).send();
+}));
 
-// Any Authenticated User: Update Password
-userRouter.put("/password", async (req, res, next) => {
-    try {
-        const { currentPassword, newPassword } = req.body;
-        
-        // Ensure user is not an OAuth only user (they don't have passwords initialized)
-        const { rows } = await db.query("SELECT password FROM users WHERE id = $1", [req.user.userId]);
-        const user = rows[0];
-        
-        if (!user) return res.status(404).json({ error: "User not found" });
-        
-        if (user.password) {
-            const isValid = await bcrypt.compare(currentPassword, user.password);
-            if (!isValid) return res.status(401).json({ error: "Incorrect current password" });
-        }
+// Any signed-in user: change password (other devices are signed out)
+userRouter.put("/password", asyncWrap(async (req, res) => {
+    const { currentPassword, newPassword } = req.body;
+    const { rows: [user] } = await db.query("SELECT password FROM users WHERE id = $1", [req.user.userId]);
+    if (!user) throw httpError(404, "User not found");
 
-        if (!newPassword || String(newPassword).length < 8)
-            return res.status(400).json({ error: "New password must be at least 8 characters" });
-        const hash = await bcrypt.hash(String(newPassword), 12);
+    // Google-only accounts have no password yet and can set one
+    if (user.password && !(currentPassword && await bcrypt.compare(String(currentPassword), user.password)))
+        throw httpError(401, "Incorrect current password");
+    if (!newPassword || String(newPassword).length < 8)
+        throw httpError(400, "New password must be at least 8 characters");
 
-        await db.query("UPDATE users SET password = $1 WHERE id = $2", [hash, req.user.userId]);
-        // Sign out every other device; this one stays signed in
-        await revokeAllSessions(req.user.userId, "password change", { exceptSessionId: req.user.sid });
-
-        res.json({ message: "Password updated. Other devices have been signed out." });
-    } catch (e) {
-        next(e);
-    }
-});
+    const hash = await bcrypt.hash(String(newPassword), 12);
+    await db.query("UPDATE users SET password = $1 WHERE id = $2", [hash, req.user.userId]);
+    await revokeAllSessions(req.user.userId, "password change", { exceptSessionId: req.user.sid });
+    res.json({ message: "Password updated. Other devices have been signed out." });
+}));
 
 export { userRouter };

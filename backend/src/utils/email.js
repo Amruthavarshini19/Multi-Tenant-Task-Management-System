@@ -216,9 +216,9 @@ export async function sendInviteEmail(email, token, orgName) {
     subject: `You've been invited to ${orgName} on TaskFlow`,
     html: shell(
       "👋 You're invited",
-      `You've been added to <strong>${escapeHtml(orgName)}</strong> on TaskFlow. Confirm your email to activate your account, then sign in with the temporary password your admin shared with you. This link expires in <strong>24 hours</strong>.`,
-      "Activate Account",
-      verifyLink(email, token),
+      `You've been invited to join <strong>${escapeHtml(orgName)}</strong> on TaskFlow. Click below to accept. If you're new to TaskFlow you'll choose your own password. This link expires in <strong>7 days</strong>.`,
+      "Accept Invitation",
+      `${frontendUrl()}/accept-invite?token=${token}`,
       "If you weren't expecting this invitation, you can ignore this email."
     ),
   });
@@ -238,3 +238,37 @@ export async function sendPasswordResetEmail(email, token) {
     ),
   });
 }
+
+function taskSummary(task) {
+  const due = task.due_date ? new Date(task.due_date).toISOString().slice(0, 10) : "No due date";
+  return `<strong>${escapeHtml(task.title)}</strong><br><span style="color:#64748b">Priority: ${escapeHtml(task.priority || "medium")} · Due: ${due}</span>`;
+}
+
+export async function sendTaskAssignedEmail({ to, task, orgName, assignedBy }) {
+  await sendMail({
+    to,
+    subject: `New task in ${orgName}: ${task.title}`.slice(0, 150),
+    html: shell(
+      "📋 A task was assigned to you",
+      `${escapeHtml(assignedBy || "Someone")} assigned you a task in <strong>${escapeHtml(orgName)}</strong>:<br><br>${taskSummary(task)}`,
+      "Open TaskFlow",
+      `${frontendUrl()}/my-tasks`,
+      "You can turn off these emails in TaskFlow under Settings → Notifications."
+    ),
+  });
+}
+
+export async function sendTaskDueSoonEmail({ to, task, orgName }) {
+  await sendMail({
+    to,
+    subject: `Due soon: ${task.title}`.slice(0, 150),
+    html: shell(
+      "⏰ A task is due soon",
+      `This task in <strong>${escapeHtml(orgName)}</strong> is due within a day and isn't done yet:<br><br>${taskSummary(task)}`,
+      "Open TaskFlow",
+      `${frontendUrl()}/my-tasks`,
+      "You can turn off these emails in TaskFlow under Settings → Notifications."
+    ),
+  });
+}
+

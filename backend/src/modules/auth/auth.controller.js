@@ -1,5 +1,5 @@
 import * as authService from "./auth.service.js";
-import { refreshSession, refreshCookieOptions, REFRESH_COOKIE } from "./session.service.js";
+import { refreshSession, switchSessionOrg, refreshCookieOptions, REFRESH_COOKIE } from "./session.service.js";
 import { asyncWrap } from "../../middlewares/errorHandler.js";
 
 const meta = (req) => ({ userAgent: req.get("user-agent"), ip: req.ip });
@@ -57,6 +57,13 @@ export const logout = asyncWrap(async (req, res) => {
     if (sessionId) await authService.logout(sessionId);
     clearRefreshCookie(res);
     res.json({ message: "Logged out" });
+});
+
+export const switchOrg = asyncWrap(async (req, res) => {
+    const { orgId } = req.body;
+    if (!orgId) return res.status(400).json({ error: "orgId is required" });
+    const session = await switchSessionOrg({ sessionId: req.user.sid, userId: req.user.userId, orgId });
+    sendSession(res, session);
 });
 
 export const forgotPassword = asyncWrap(async (req, res) => {

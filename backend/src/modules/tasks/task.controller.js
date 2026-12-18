@@ -1,31 +1,40 @@
 import * as taskService from "./task.service.js";
 import { asyncWrap } from "../../middlewares/errorHandler.js";
+import { assertCanAddTask } from "../billing/plans.js";
 
 export const getTasks = asyncWrap(async (req, res) => {
-    const tasks = await taskService.listTasks({ 
-        orgId: req.tenantId, userId: req.user.userId, role: req.user.role 
-    });
-    res.json(tasks.rows);
+    const { rows, total } = await taskService.listTasks(req.user, req.query);
+    res.set("X-Total-Count", String(total));
+    res.json(rows);
+});
+
+export const getTask = asyncWrap(async (req, res) => {
+    res.json(await taskService.getTask(req.user, req.params.id));
 });
 
 export const createTask = asyncWrap(async (req, res) => {
-    const task = await taskService.createTask({
-        orgId: req.tenantId, userId: req.user.userId, data: req.body
-    });
-    res.status(201).json(task);
+    await assertCanAddTask(req.user.orgId);
+    res.status(201).json(await taskService.createTask(req.user, req.body));
 });
 
 export const updateTask = asyncWrap(async (req, res) => {
-    const task = await taskService.updateTask({
-        orgId: req.tenantId, userId: req.user.userId, role: req.user.role,
-        taskId: req.params.id, data: req.body
-    });
-    res.json(task);
+    res.json(await taskService.updateTask(req.user, req.params.id, req.body));
 });
 
 export const deleteTask = asyncWrap(async (req, res) => {
-    await taskService.deleteTask({
-        orgId: req.tenantId, userId: req.user.userId, role: req.user.role, taskId: req.params.id
-    });
+    await taskService.deleteTask(req.user, req.params.id);
+    res.status(204).send();
+});
+
+export const listComments = asyncWrap(async (req, res) => {
+    res.json(await taskService.listComments(req.user, req.params.id));
+});
+
+export const addComment = asyncWrap(async (req, res) => {
+    res.status(201).json(await taskService.addComment(req.user, req.params.id, req.body.body));
+});
+
+export const deleteComment = asyncWrap(async (req, res) => {
+    await taskService.deleteComment(req.user, req.params.id, req.params.commentId);
     res.status(204).send();
 });

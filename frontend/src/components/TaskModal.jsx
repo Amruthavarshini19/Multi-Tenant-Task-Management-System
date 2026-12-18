@@ -1,138 +1,136 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { X, Loader2, CheckCircle2, Type, FileText, Calendar, Tag, UserPlus } from 'lucide-react';
+import { X, Loader2, CheckCircle2, Type, Calendar, Tag, UserPlus, Flag, Hash, Pencil } from 'lucide-react';
+import { PRIORITIES, STATUSES, apiError, shortName } from './taskUi';
 
-const TaskModal = ({ isOpen, onClose, onTaskCreated }) => {
+const blank = () => ({ title: '', description: '', status: 'todo', priority: 'medium', labels: '', dueDate: '', assignedTo: '' });
+
+const fromTask = (t) => ({
+  title: t.title || '',
+  description: t.description || '',
+  status: t.status,
+  priority: t.priority || 'medium',
+  labels: (t.labels || []).join(', '),
+  dueDate: t.due_date ? String(t.due_date).slice(0, 10) : '',
+  assignedTo: t.assigned_to || '',
+});
+
+/** Create a task, or edit one when `task` is passed. Admins only. */
+const TaskModal = ({ isOpen, onClose, onTaskCreated, onSaved, task = null }) => {
+  const editing = Boolean(task);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const [members, setMembers] = useState([]);
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    status: 'todo',
-    dueDate: new Date().toISOString().split('T')[0],
-    assignedTo: ''
-  });
+  const [formData, setFormData] = useState(blank());
 
   useEffect(() => {
-    if (isOpen) {
-      axios.get('/api/users').then(({data}) => setMembers(data || []));
-    }
-  }, [isOpen]);
+    if (!isOpen) return;
+    setError('');
+    setFormData(task ? fromTask(task) : blank());
+    axios.get('/api/users').then(({ data }) => setMembers(data || [])).catch(() => {});
+  }, [isOpen, task]);
 
   if (!isOpen) return null;
+
+  const set = (k) => (e) => setFormData({ ...formData, [k]: e.target.value });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
+    setError('');
+    const payload = {
+      ...formData,
+      labels: formData.labels.split(',').map((l) => l.trim()).filter(Boolean),
+      dueDate: formData.dueDate || null,
+      assignedTo: formData.assignedTo || null,
+    };
     try {
-      await axios.post('/api/tasks', formData);
-      onTaskCreated();
+      const { data } = editing
+        ? await axios.put(`/api/tasks/${task.id}`, payload)
+        : await axios.post('/api/tasks', payload);
+      onTaskCreated?.(data);
+      onSaved?.(data);
       onClose();
-      setFormData({ title: '', description: '', status: 'todo', dueDate: new Date().toISOString().split('T')[0], assignedTo: '' });
     } catch (err) {
-      console.error(err);
-      alert('Failed to create task');
+      setError(apiError(err, editing ? 'Failed to save task' : 'Failed to create task'));
     } finally {
       setLoading(false);
     }
   };
 
+  const field = 'h-12 w-full bg-secondary/50 rounded-xl px-4 border-none text-sm font-semibold';
+  const Label = ({ icon: Icon, htmlFor, children }) => (
+    <label htmlFor={htmlFor} className="text-sm font-bold flex items-center gap-2"><Icon className="w-4 h-4 text-primary" /> {children}</label>
+  );
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-in fade-in duration-300">
-      <div className="glass-card w-full max-w-lg rounded-3xl overflow-hidden shadow-2xl border-primary/20 animate-in zoom-in-95 duration-300">
-        <div className="premium-gradient p-6 text-white flex justify-between items-center">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-in fade-in duration-300" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="glass-card w-full max-w-lg rounded-3xl overflow-hidden shadow-2xl border-primary/20 animate-in zoom-in-95 duration-300 max-h-[92vh] flex flex-col">
+        <div className="premium-gradient p-6 text-white flex justify-between items-center shrink-0">
           <div className="flex items-center gap-3">
-            <CheckCircle2 className="w-6 h-6" />
-            <h3 className="text-xl font-bold">Create New Task</h3>
+            {editing ? <Pencil className="w-6 h-6" /> : <CheckCircle2 className="w-6 h-6" />}
+            <h3 className="text-xl font-bold">{editing ? 'Edit Task' : 'Create New Task'}</h3>
           </div>
-          <button onClick={onClose} className="p-1 hover:bg-white/20 rounded-lg transition-colors">
+          <button type="button" aria-label="Close" onClick={onClose} className="p-1 hover:bg-white/20 rounded-lg transition-colors">
             <X className="w-6 h-6" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-8 space-y-6 bg-card/50">
+        <form onSubmit={handleSubmit} className="p-8 space-y-5 bg-card/50 overflow-y-auto">
           <div className="space-y-2">
-            <label className="text-sm font-bold flex items-center gap-2">
-              <Type className="w-4 h-4 text-primary" /> Task Title
-            </label>
-            <input 
-              required
-              className="h-12 bg-secondary/50 rounded-xl px-4 border-none text-base font-medium placeholder:font-normal"
-              placeholder="e.g. Design the system architecture"
-              value={formData.title}
-              onChange={(e) => setFormData({...formData, title: e.target.value})}
-            />
+            <Label icon={Type} htmlFor="task-title">Task Title</Label>
+            <input id="task-title" required maxLength={200} className="h-12 w-full bg-secondary/50 rounded-xl px-4 border-none text-base font-medium placeholder:font-normal"
+              placeholder="e.g. Design the system architecture" value={formData.title} onChange={set('title')} />
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-bold flex items-center gap-2">
-              <Type className="w-4 h-4 text-primary" /> Description
-            </label>
-            <textarea 
-              rows={3}
-              className="bg-secondary/50 rounded-xl p-4 border-none text-sm leading-relaxed"
-              placeholder="Provide context and details..."
-              value={formData.description}
-              onChange={(e) => setFormData({...formData, description: e.target.value})}
-            />
+            <Label icon={Type} htmlFor="task-description">Description</Label>
+            <textarea id="task-description" rows={3} maxLength={5000} className="w-full bg-secondary/50 rounded-xl p-4 border-none text-sm leading-relaxed"
+              placeholder="Provide context and details..." value={formData.description} onChange={set('description')} />
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <label className="text-sm font-bold flex items-center gap-2">
-                <Tag className="w-4 h-4 text-primary" /> Status
-              </label>
-              <select 
-                className="h-12 bg-secondary/50 rounded-xl px-4 border-none text-sm font-semibold cursor-pointer"
-                value={formData.status}
-                onChange={(e) => setFormData({...formData, status: e.target.value})}
-              >
-                <option value="todo" className="bg-background text-foreground">To Do</option>
-                <option value="in_progress" className="bg-background text-foreground">In Progress</option>
-                <option value="done" className="bg-background text-foreground">Done</option>
+              <Label icon={Tag} htmlFor="task-status">Status</Label>
+              <select id="task-status" className={`${field} cursor-pointer`} value={formData.status} onChange={set('status')}>
+                {STATUSES.map((s) => <option key={s.value} value={s.value} className="bg-background text-foreground">{s.label}</option>)}
               </select>
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-bold flex items-center gap-2">
-                <UserPlus className="w-4 h-4 text-primary" /> Assign To
-              </label>
-              <select 
-                className="h-12 w-full bg-secondary/50 rounded-xl px-4 border-none text-sm font-semibold cursor-pointer"
-                value={formData.assignedTo}
-                onChange={(e) => setFormData({...formData, assignedTo: e.target.value})}
-              >
+              <Label icon={Flag} htmlFor="task-priority">Priority</Label>
+              <select id="task-priority" className={`${field} cursor-pointer`} value={formData.priority} onChange={set('priority')}>
+                {PRIORITIES.map((p) => <option key={p.value} value={p.value} className="bg-background text-foreground">{p.label}</option>)}
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label icon={UserPlus} htmlFor="task-assignee">Assign To</Label>
+              <select id="task-assignee" className={`${field} cursor-pointer`} value={formData.assignedTo} onChange={set('assignedTo')}>
                 <option value="" className="bg-background text-foreground">Unassigned</option>
-                {members.map(m => (
-                  <option key={m.id} value={m.id} className="bg-background text-foreground">{m.email.split('@')[0]}</option>
+                {members.map((m) => (
+                  <option key={m.id} value={m.id} className="bg-background text-foreground">{shortName(m.email)}</option>
                 ))}
               </select>
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-bold flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-primary" /> Due Date
-              </label>
-              <input 
-                type="date"
-                className="h-12 bg-secondary/50 rounded-xl px-4 border-none text-sm font-semibold cursor-pointer"
-                value={formData.dueDate}
-                onChange={(e) => setFormData({...formData, dueDate: e.target.value})}
-              />
+              <Label icon={Calendar} htmlFor="task-due">Due Date</Label>
+              <input id="task-due" type="date" className={`${field} cursor-pointer`} value={formData.dueDate} onChange={set('dueDate')} />
             </div>
           </div>
 
-          <div className="pt-4 flex gap-3">
-            <button 
-              type="button"
-              onClick={onClose}
-              className="flex-1 h-12 rounded-xl font-bold text-sm bg-secondary hover:bg-secondary/80 transition-colors"
-            >
+          <div className="space-y-2">
+            <Label icon={Hash} htmlFor="task-labels">Labels</Label>
+            <input id="task-labels" className="h-12 w-full bg-secondary/50 rounded-xl px-4 border-none text-sm"
+              placeholder="bug, frontend, release (comma separated)" value={formData.labels} onChange={set('labels')} />
+          </div>
+
+          {error && <div className="text-sm text-destructive font-medium bg-destructive/10 p-3 rounded-lg">{error}</div>}
+
+          <div className="pt-2 flex gap-3">
+            <button type="button" onClick={onClose} className="flex-1 h-12 rounded-xl font-bold text-sm bg-secondary hover:bg-secondary/80 transition-colors">
               Cancel
             </button>
-            <button 
-              disabled={loading}
-              className="flex-1 h-12 rounded-xl font-bold text-sm premium-gradient text-white flex items-center justify-center gap-2 shadow-lg shadow-primary/20 hover:opacity-90 active:scale-[0.98] transition-all"
-            >
-              {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Create Task'}
+            <button disabled={loading} className="flex-1 h-12 rounded-xl font-bold text-sm premium-gradient text-white flex items-center justify-center gap-2 shadow-lg shadow-primary/20 hover:opacity-90 active:scale-[0.98] transition-all">
+              {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : editing ? 'Save Changes' : 'Create Task'}
             </button>
           </div>
         </form>

@@ -43,6 +43,15 @@ export const AuthProvider = ({ children }) => {
     return data;
   };
 
+  // Switch to another workspace this account belongs to
+  const switchOrg = useCallback(async (orgId) => {
+    const { data } = await axios.post('/api/auth/switch-org', { orgId });
+    return applySession(data);
+  }, [applySession]);
+
+  // Re-read role/workspace after something changed them (e.g. a rename)
+  const reloadSession = useCallback(async () => applySession(await refreshAccessToken()), [applySession]);
+
   const logout = useCallback(async () => {
     try {
       await axios.post('/api/auth/logout', null, { _skipAuthRetry: true });
@@ -53,7 +62,7 @@ export const AuthProvider = ({ children }) => {
   }, [endSession]);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, setUser, applySession }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, setUser, applySession, switchOrg, reloadSession }}>
       {children}
     </AuthContext.Provider>
   );

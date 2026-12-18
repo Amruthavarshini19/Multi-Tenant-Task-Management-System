@@ -1,6 +1,7 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import WorkspaceSwitcher from './WorkspaceSwitcher';
 import { LayoutDashboard, CheckSquare, History, User, LogOut, Settings, ChevronRight } from 'lucide-react';
 
 const Sidebar = () => {
@@ -10,14 +11,14 @@ const Sidebar = () => {
   const navItems = [
     { icon: LayoutDashboard, label: 'Dashboard', path: '/dashboard' },
     ...(isAdmin ? [{ icon: CheckSquare, label: 'All Tasks', path: '/my-tasks' }] : [{ icon: CheckSquare, label: 'My Tasks', path: '/my-tasks' }]),
-    ...(isAdmin ? [{ icon: User, label: 'Members', path: '/members' }] : []),
+    { icon: User, label: 'Members', path: '/members' },
     ...(isAdmin ? [{ icon: History, label: 'Audit Logs', path: '/audit' }] : []),
     { icon: Settings, label: 'Settings', path: '/settings' },
   ];
 
   return (
     <aside className="w-64 h-screen sidebar-nav flex flex-col p-4 sticky top-0 z-30">
-      <div className="flex items-center gap-3 px-2 mb-10">
+      <div className="flex items-center gap-3 px-2 mb-6">
         <div className="bg-primary p-1.5 rounded-lg flex items-center justify-center">
           <CheckSquare className="w-6 h-6 text-white" />
         </div>
@@ -26,6 +27,8 @@ const Sidebar = () => {
           <p className="text-[10px] text-muted-foreground uppercase font-semibold tracking-widest bg-secondary/50 px-1 rounded">SaaS Enterprise</p>
         </div>
       </div>
+
+      <div className="mb-6"><WorkspaceSwitcher /></div>
 
       <nav className="flex-1 space-y-1">
         {navItems.map((item) => (

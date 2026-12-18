@@ -11,12 +11,14 @@ import MyTasks from './pages/MyTasks';
 import Settings from './pages/Settings';
 import ResetPassword from './pages/ResetPassword';
 import VerifyEmail from './pages/VerifyEmail';
+import AcceptInvite from './pages/AcceptInvite';
 
 const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
   if (loading) return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
   if (!user) return <Navigate to="/auth" />;
-  return children;
+  // Keyed by workspace: switching workspace remounts the page so it reloads its data
+  return <React.Fragment key={user.orgId}>{children}</React.Fragment>;
 };
 
 const AppRoutes = () => {
@@ -26,6 +28,7 @@ const AppRoutes = () => {
       <Route path="/auth/callback" element={<AuthCallback />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/verify-email" element={<VerifyEmail />} />
+      <Route path="/accept-invite" element={<AcceptInvite />} />
       <Route 
         path="/dashboard" 
         element={

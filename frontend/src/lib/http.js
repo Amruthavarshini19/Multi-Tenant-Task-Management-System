@@ -26,7 +26,7 @@ export const refreshAccessToken = () => {
   return refreshing;
 };
 
-const RETRYABLE = new Set(['TOKEN_EXPIRED', 'TOKEN_MISSING']);
+const RETRYABLE = new Set(['TOKEN_EXPIRED', 'TOKEN_MISSING', 'TOKEN_STALE']);
 
 axios.interceptors.response.use(
   (res) => res,

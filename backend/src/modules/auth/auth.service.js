@@ -34,11 +34,12 @@ export async function register({ orgName, email, password }) {
         );
         const hash = await bcrypt.hash(password, 12);
         const { token, expires } = newVerificationToken();
-        await client.query(
+        const { rows: [user] } = await client.query(
             `INSERT INTO users(org_id, email, password, role, email_verified, verify_token, verify_token_expires)
-             VALUES($1,$2,$3,'admin',FALSE,$4,$5)`,
+             VALUES($1,$2,$3,'admin',FALSE,$4,$5) RETURNING id`,
             [org.id, email, hash, token, expires]
         );
+        await client.query("INSERT INTO memberships(user_id, org_id, role) VALUES($1,$2,'admin')", [user.id, org.id]);
         await sendVerificationEmail(email, token);
         await client.query("COMMIT");
         return { message: "Check your inbox to verify your email address.", email };
@@ -196,6 +197,7 @@ export async function oauthCallback({ provider, profile }) {
              VALUES ($1, $2, 'admin', $3, $4, TRUE) RETURNING id`,
             [org.id, email, provider, profile.id]
         );
+        await client.query("INSERT INTO memberships(user_id, org_id, role) VALUES($1,$2,'admin')", [user.id, org.id]);
         await client.query("COMMIT");
         return { userId: user.id };
     } catch (e) {

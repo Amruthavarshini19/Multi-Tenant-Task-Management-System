@@ -4,6 +4,9 @@ import { useAuth } from '../contexts/AuthContext';
 import Sidebar from '../components/Sidebar';
 import ThemeToggle from '../components/ThemeToggle';
 import TaskModal from '../components/TaskModal';
+import TaskBoard from '../components/TaskBoard';
+import { isOverdue } from '../components/taskUi';
+import { useNavigate } from 'react-router-dom';
 import { 
   Plus, 
   Search, 
@@ -20,41 +23,37 @@ import {
 
 const Dashboard = () => {
   const { user } = useAuth();
-  const [tasks, setTasks] = useState([]);
+  const navigate = useNavigate();
   const [activities, setActivities] = useState([]);
   const [stats, setStats] = useState({ total: 0, todo: 0, inProgress: 0, completed: 0, overdue: 0 });
-  const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
 
-  const fetchData = async () => {
+  const fetchActivity = async () => {
+    if (user?.role !== 'admin') return;
     try {
-      const [tasksRes, auditRes] = await Promise.all([
-        axios.get('/api/tasks'),
-        user?.role === 'admin' ? axios.get('/api/audit') : Promise.resolve({ data: [] })
-      ]);
-      
-      const tasksData = tasksRes.data || [];
-      setTasks(tasksData);
-      setActivities(auditRes.data || []);
-      
-      const today = new Date(); today.setHours(0, 0, 0, 0);
-      setStats({
-        total: tasksData.length,
-        todo: tasksData.filter(t => t.status === 'todo').length,
-        inProgress: tasksData.filter(t => t.status === 'in_progress').length,
-        completed: tasksData.filter(t => t.status === 'done').length,
-        overdue: tasksData.filter(t => t.status !== 'done' && t.due_date && new Date(t.due_date) < today).length,
-      });
+      const { data } = await axios.get('/api/audit', { params: { limit: 5 } });
+      setActivities(data.items || []);
     } catch (err) {
       console.error(err);
-    } finally {
-      setLoading(false);
     }
   };
 
-  useEffect(() => {
-    fetchData();
-  }, []);
+  useEffect(() => { fetchActivity(); }, [refreshKey]);
+
+  // Stats always describe the whole workspace, not the current search
+  const onTasksLoaded = (tasksData, { filtered }) => {
+    if (filtered) return;
+    setStats({
+      total: tasksData.length,
+      todo: tasksData.filter(t => t.status === 'todo').length,
+      inProgress: tasksData.filter(t => t.status === 'in_progress').length,
+      completed: tasksData.filter(t => t.status === 'done').length,
+      overdue: tasksData.filter(isOverdue).length,
+    });
+    fetchActivity();
+  };
 
   const completionRate = stats.total ? `${Math.round((stats.completed / stats.total) * 100)}%` : '—';
 
@@ -79,61 +78,6 @@ const Dashboard = () => {
     </div>
   );
 
-  const updateTaskStatus = async (taskId, newStatus) => {
-    try {
-      await axios.put(`/api/tasks/${taskId}`, { status: newStatus });
-      fetchData();
-    } catch (err) {
-      console.error(err);
-      alert('Failed to update task status (permission denied).');
-    }
-  };
-
-  const KanbanColumn = ({ title, status, color }) => {
-    const columnTasks = tasks.filter(t => t.status === status);
-    
-    return (
-      <div className="flex-1 min-w-[300px] column-card rounded-3xl p-4 flex flex-col gap-4">
-        <div className="flex items-center justify-between px-2">
-          <h4 className="font-bold flex items-center gap-2">
-            <div className={`w-3 h-3 rounded-full ${color}`} />
-            {title}
-          </h4>
-          <span className="text-xs bg-secondary text-muted-foreground px-2 py-0.5 rounded-full font-bold">
-            {columnTasks.length}
-          </span>
-        </div>
-        
-        <div className="flex flex-col gap-3">
-          {columnTasks.length === 0 ? (
-            <div className="p-8 text-center text-sm text-muted-foreground border-2 border-dashed border-border/50 rounded-2xl">
-              No tasks here
-            </div>
-          ) : (
-            columnTasks.map(task => (
-              <div key={task.id} className="task-card p-4 rounded-xl border-l-4 border-l-transparent hover:border-l-primary group">
-                <h5 className="font-bold text-sm mb-1">{task.title}</h5>
-                <p className="text-xs text-muted-foreground line-clamp-2 mb-3">{task.description}</p>
-                <div className="flex items-center justify-between pt-3 border-t border-border/50">
-                  <span className="text-[10px] font-bold uppercase text-primary/70">{task.due_date ? new Date(task.due_date).toLocaleDateString() : 'No due date'}</span>
-                  <select 
-                    className="text-[10px] uppercase font-bold bg-secondary/50 border-none rounded cursor-pointer px-1 py-0.5"
-                    value={task.status}
-                    onChange={(e) => updateTaskStatus(task.id, e.target.value)}
-                  >
-                    <option value="todo" className="bg-background text-foreground">To Do</option>
-                    <option value="in_progress" className="bg-background text-foreground">In Progress</option>
-                    <option value="done" className="bg-background text-foreground">Done</option>
-                  </select>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
-    );
-  };
-
   return (
     <div className="flex bg-background min-h-screen">
       <Sidebar />
@@ -152,8 +96,11 @@ const Dashboard = () => {
             <div className="relative hidden md:block">
               <Search className="absolute left-3 top-2.5 w-4 h-4 text-muted-foreground" />
               <input 
-                type="text" 
-                placeholder="Search anything..." 
+                type="search" 
+                aria-label="Search tasks"
+                placeholder="Search tasks..." 
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
                 className="pl-10 pr-4 h-10 w-64 rounded-xl bg-secondary/50 text-sm focus:w-80 transition-all border-none"
               />
             </div>
@@ -173,7 +120,7 @@ const Dashboard = () => {
         <TaskModal 
           isOpen={isModalOpen} 
           onClose={() => setIsModalOpen(false)} 
-          onTaskCreated={fetchData} 
+          onTaskCreated={() => setRefreshKey(k => k + 1)} 
         />
 
         <div className="p-8 space-y-8 max-w-7xl mx-auto">
@@ -196,17 +143,7 @@ const Dashboard = () => {
                 </h3>
               </div>
               
-              {loading ? (
-                <div className="grid grid-cols-3 gap-6 animate-pulse">
-                  {[1,2,3].map(i => <div key={i} className="h-96 glass-card rounded-3xl" />)}
-                </div>
-              ) : (
-                <div className="flex gap-6 overflow-x-auto pb-4 custom-scrollbar">
-                  <KanbanColumn title="To Do" status="todo" color="bg-secondary/80" />
-                  <KanbanColumn title="In Progress" status="in_progress" color="bg-orange-500" />
-                  <KanbanColumn title="Done" status="done" color="bg-green-500" />
-                </div>
-              )}
+              <TaskBoard search={search} refreshKey={refreshKey} onTasksLoaded={onTasksLoaded} />
             </div>
 
             {/* Side Panel: Activity & Info */}
@@ -216,6 +153,9 @@ const Dashboard = () => {
                    Team Activity
                 </h3>
                 <div className="space-y-6">
+                  {user?.role === 'admin' && activities.length === 0 && (
+                    <p className="text-sm text-muted-foreground">No activity yet.</p>
+                  )}
                   {user?.role === 'admin' ? activities.slice(0, 5).map(act => (
                     <div key={act.id} className="flex gap-4 relative">
                       <div className="absolute left-4 top-8 bottom-[-24px] w-[1px] bg-border last:hidden" />
@@ -225,6 +165,9 @@ const Dashboard = () => {
                       <div className="text-sm">
                         <p className="font-semibold text-xs tracking-wider uppercase text-primary/80">{act.action}</p>
                         <p className="text-xs font-medium mt-0.5">{act.actor_email || 'Deleted user'}</p>
+                        {(act.task_title || act.diff?.title || act.diff?.email) && (
+                          <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{act.task_title || act.diff?.title || act.diff?.email}</p>
+                        )}
                         <p className="text-xs text-muted-foreground mt-1">{new Date(act.created_at).toLocaleString()}</p>
                       </div>
                     </div>
@@ -232,19 +175,13 @@ const Dashboard = () => {
                     <p className="text-sm text-muted-foreground">Admin-only tracking feature.</p>
                   )}
                 </div>
-                <button className="w-full mt-8 py-2.5 rounded-xl border border-border text-sm font-bold hover:bg-secondary transition-colors">
-                  Full Activity Log
-                </button>
+                {user?.role === 'admin' && (
+                  <button onClick={() => navigate('/audit')} className="w-full mt-8 py-2.5 rounded-xl border border-border text-sm font-bold hover:bg-secondary transition-colors">
+                    Full Activity Log
+                  </button>
+                )}
               </div>
 
-              <div className="premium-gradient p-6 rounded-3xl text-white shadow-xl shadow-primary/20">
-                <CheckSquare className="w-10 h-10 mb-4 opacity-80" />
-                <h4 className="text-xl font-bold mb-2">Upgrade to Pro</h4>
-                <p className="text-white/80 text-sm mb-6">Unlock advanced analytics, unlimited members, and custom workflows.</p>
-                <button className="w-full py-3 bg-white text-primary rounded-xl font-bold text-sm hover:bg-white/90 active:scale-95 transition-all">
-                  Get Unlimited Access
-                </button>
-              </div>
             </div>
           </div>
         </div>

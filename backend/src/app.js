@@ -9,6 +9,7 @@ import { taskRouter } from "./modules/tasks/task.routes.js";
 import { orgRouter } from "./modules/organizations/org.routes.js";
 import { userRouter } from "./modules/users/user.routes.js";
 import { auditRouter } from "./modules/audit/audit.routes.js";
+import { inviteRouter } from "./modules/invites/invite.routes.js";
 import { errorHandler, requestId } from "./middlewares/errorHandler.js";
 import { apiLimiter } from "./middlewares/rateLimits.js";
 
@@ -51,6 +52,7 @@ app.use("/api/orgs", orgRouter);
 app.use("/api/users", userRouter);
 app.use("/api/tasks", taskRouter);
 app.use("/api/audit", auditRouter);
+app.use("/api/invites", inviteRouter);
 
 app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }));
 app.use(errorHandler);

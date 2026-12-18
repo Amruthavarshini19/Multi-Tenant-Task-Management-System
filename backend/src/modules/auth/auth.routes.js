@@ -6,6 +6,7 @@ import * as authController from "./auth.controller.js";
 import { oauthCallback } from "./auth.service.js";
 import { createSession, refreshCookieOptions, REFRESH_COOKIE } from "./session.service.js";
 import { authLimiter, strictLimiter } from "../../middlewares/rateLimits.js";
+import { authenticate } from "../../middlewares/auth.js";
 
 const authRouter = Router();
 
@@ -13,6 +14,7 @@ authRouter.post("/register", strictLimiter, authController.register);
 authRouter.post("/login", authLimiter, authController.login);
 authRouter.post("/refresh", authController.refresh);
 authRouter.post("/logout", authController.logout);
+authRouter.post("/switch-org", authenticate, authController.switchOrg);
 authRouter.post("/forgot-password", strictLimiter, authController.forgotPassword);
 authRouter.post("/reset-password", authLimiter, authController.resetPassword);
 authRouter.post("/verify-email", authLimiter, authController.verifyEmail);

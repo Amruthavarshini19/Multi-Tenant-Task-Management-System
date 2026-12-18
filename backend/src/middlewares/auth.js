@@ -1,5 +1,5 @@
 import jwt from "jsonwebtoken";
-import { isAccessTokenRevoked } from "../modules/auth/session.service.js";
+import { accessTokenState } from "../modules/auth/session.service.js";
 
 export const authenticate = async (req, res, next) => {
     const header = req.headers.authorization;
@@ -18,9 +18,13 @@ export const authenticate = async (req, res, next) => {
     }
 
     try {
-        // Logged-out sessions and signed-out users are rejected immediately
-        if (await isAccessTokenRevoked(payload))
+        // Logged-out sessions are rejected immediately; tokens with an outdated
+        // role (changed by an admin) must be refreshed first
+        const state = await accessTokenState(payload);
+        if (state === "revoked")
             return res.status(401).json({ error: "Session ended. Please sign in again.", code: "TOKEN_REVOKED" });
+        if (state === "stale")
+            return res.status(401).json({ error: "Your access changed. Refreshing…", code: "TOKEN_STALE" });
     } catch (e) {
         // Fail closed: if we can't check revocation, don't let the request through
         console.error("Revocation check failed:", e.message);

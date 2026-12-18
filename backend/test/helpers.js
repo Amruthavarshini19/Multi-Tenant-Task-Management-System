@@ -66,3 +66,24 @@ export async function signIn(email, password, extra = {}) {
 }
 
 export { db, redis, sentMail };
+
+/** Admin invites a new person; they accept with their own password and are signed in. */
+export async function inviteAndJoin(admin, { role = "member", email, password = "Member#Pass1" } = {}) {
+    email ||= uniqueEmail(role);
+    await api().post("/api/invites").set(admin.auth).send({ email, role }).expect(201);
+    const token = lastLinkFor(email).searchParams.get("token");
+    const res = await api().post("/api/invites/accept").send({ token, password });
+    if (res.status !== 200) throw new Error(`accept failed: ${res.status} ${JSON.stringify(res.body)}`);
+    return sessionFrom(res, { email, password });
+}
+
+export function sessionFrom(res, extra = {}) {
+    const cookie = res.headers["set-cookie"].find((c) => c.startsWith("tf_refresh="));
+    return {
+        ...extra,
+        token: res.body.accessToken,
+        user: res.body.user,
+        cookie: cookie.split(";")[0],
+        auth: { Authorization: `Bearer ${res.body.accessToken}` },
+    };
+}
