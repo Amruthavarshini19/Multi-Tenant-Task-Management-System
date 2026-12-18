@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useEscape } from '../lib/useEscape';
 import axios from 'axios';
 import { X, Loader2, CheckCircle2, Type, Calendar, Tag, UserPlus, Flag, Hash, Pencil, Folder } from 'lucide-react';
 import { PRIORITIES, apiError, shortName, PlanLimitNote } from './taskUi';
@@ -44,6 +45,7 @@ const TaskModal = ({ isOpen, onClose, onTaskCreated, onSaved, task = null, proje
     }).catch(() => setColumns([]));
   }, [isOpen, formData.projectId]);
 
+  useEscape(isOpen, onClose);
   if (!isOpen) return null;
 
   const set = (k) => (e) => setFormData({ ...formData, [k]: e.target.value });

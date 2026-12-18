@@ -44,14 +44,17 @@ export function lastLinkFor(email) {
 }
 
 /** Registers an org admin, verifies the email and signs in. */
-export async function signUpAdmin({ orgName, email, password = "Password#123" } = {}) {
+export async function signUpAdmin({ orgName, email, password = "Password#123", keepSamples = false } = {}) {
     email ||= uniqueEmail("admin");
     orgName ||= `Org ${Date.now()} ${++counter}`;
     const reg = await api().post("/api/auth/register").send({ orgName, email, password });
     if (reg.status !== 201) throw new Error(`register failed: ${reg.status} ${JSON.stringify(reg.body)}`);
     const link = lastLinkFor(email);
     await api().post("/api/auth/verify-email").send({ email, token: link.searchParams.get("token") }).expect(200);
-    return signIn(email, password, { orgName });
+    const session = await signIn(email, password, { orgName });
+    // Most tests want an empty workspace; onboarding tests keep the examples
+    if (!keepSamples) await db.query("DELETE FROM tasks WHERE org_id = $1 AND 'getting-started' = ANY(labels)", [session.user.orgId]);
+    return session;
 }
 
 export async function signIn(email, password, extra = {}) {

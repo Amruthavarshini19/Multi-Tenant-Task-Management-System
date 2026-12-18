@@ -78,7 +78,7 @@ const Dashboard = () => {
         </header>
 
         <div className="p-8 space-y-8 max-w-7xl mx-auto">
-          <OnboardingChecklist stats={stats} projects={projects} onAction={(a) => a === 'project' ? setCreatingProject(true) : a === 'task' ? setCreatingTask(true) : navigate(a)} />
+          <OnboardingChecklist onAction={(a) => a === 'project' ? setCreatingProject(true) : a === 'task' ? setCreatingTask(true) : navigate(a)} />
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard title="Open tasks" value={open} icon={CheckSquare} color="#9d4edd" note={stats ? `${stats.in_progress} in progress` : null} />

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useEscape } from '../lib/useEscape';
 import axios from 'axios';
 import { X, Loader2, FolderPlus } from 'lucide-react';
 import { apiError, shortName } from './taskUi';
@@ -66,6 +67,7 @@ const ProjectModal = ({ isOpen, onClose, onSaved }) => {
     axios.get('/api/users').then(({ data }) => setMembers(data)).catch(() => {});
   }, [isOpen]);
 
+  useEscape(isOpen, onClose);
   if (!isOpen) return null;
 
   const submit = async (e) => {

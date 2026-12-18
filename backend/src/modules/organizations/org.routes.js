@@ -12,7 +12,7 @@ import { switchSessionOrg, revokeUserAccessTokens } from "../auth/session.servic
 const revokeOrgSessionsAfterDelete = (userId) => revokeUserAccessTokens(userId);
 import { sendSession } from "../auth/auth.controller.js";
 import { createAuditEntry } from "../audit/audit.service.js";
-import { setUpNewWorkspace } from "../projects/onboarding.js";
+import { setUpNewWorkspace, getOnboarding, dismissOnboarding } from "../projects/onboarding.js";
 
 const orgRouter = Router();
 orgRouter.use(authenticate);
@@ -32,6 +32,13 @@ orgRouter.get("/", asyncWrap(async (req, res) => {
                 (SELECT count(*)::int FROM tasks WHERE org_id = o.id) AS task_count
          FROM organizations o WHERE o.id = $1`, [req.user.orgId]);
     res.json(org);
+}));
+
+// "Get started" checklist
+orgRouter.get("/onboarding", asyncWrap(async (req, res) => res.json(await getOnboarding(req.user))));
+orgRouter.post("/onboarding/dismiss", asyncWrap(async (req, res) => {
+    await dismissOnboarding(req.user);
+    res.json(await getOnboarding(req.user));
 }));
 
 // Every workspace the user belongs to (for the switcher)
