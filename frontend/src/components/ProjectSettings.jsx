@@ -69,7 +69,7 @@ const ProjectSettings = ({ project, onClose, onChanged, onDeleted }) => {
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-background/60 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside role="dialog" aria-label="Project settings" className="w-full max-w-lg h-full bg-card border-l border-border shadow-2xl flex flex-col">
+      <aside role="dialog" aria-label="Project settings" className="w-full max-w-lg h-full bg-background border-l border-border shadow-2xl flex flex-col">
         <div className="h-16 px-6 border-b border-border flex items-center justify-between shrink-0">
           <span className="font-bold">Project settings</span>
           <button onClick={onClose} className="p-2 rounded-lg hover:bg-secondary" aria-label="Close"><X className="w-5 h-5" /></button>

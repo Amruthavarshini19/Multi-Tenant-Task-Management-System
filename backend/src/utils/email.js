@@ -272,3 +272,17 @@ export async function sendTaskDueSoonEmail({ to, task, orgName }) {
   });
 }
 
+export async function sendMentionEmail({ to, task, orgName, mentionedBy, excerpt }) {
+  await sendMail({
+    to,
+    subject: `${mentionedBy || "Someone"} mentioned you: ${task.title}`.slice(0, 150),
+    html: shell(
+      "💬 You were mentioned",
+      `${escapeHtml(mentionedBy || "Someone")} mentioned you on a task in <strong>${escapeHtml(orgName || "your workspace")}</strong>:<br><br>${taskSummary(task)}${excerpt ? `<br><br><em>“${escapeHtml(excerpt)}”</em>` : ""}`,
+      "Open TaskFlow",
+      `${frontendUrl()}/my-work`,
+      "You can turn off these emails in TaskFlow under Settings → Notifications."
+    ),
+  });
+}
+

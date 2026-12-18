@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import Sidebar from '../components/Sidebar';
 import ThemeToggle from '../components/ThemeToggle';
+import NotificationBell from '../components/NotificationBell';
 import { History, User, Activity, ChevronDown, Download, Search, Loader2 } from 'lucide-react';
 import { apiError } from '../components/taskUi';
 
@@ -116,6 +117,7 @@ const AuditLogs = () => {
             <h2 className="text-xl font-bold tracking-tight">Audit Trail</h2>
           </div>
           <div className="flex items-center gap-3">
+            <NotificationBell />
             <ThemeToggle />
             <button onClick={exportCsv} disabled={exporting} className="h-10 px-4 rounded-xl border border-border bg-card text-sm font-bold flex items-center gap-2 hover:bg-secondary transition-colors">
               {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}

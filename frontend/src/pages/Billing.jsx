@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { CreditCard, Check, Loader2, AlertTriangle, Sparkles, Users, CheckSquare } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import ThemeToggle from '../components/ThemeToggle';
+import NotificationBell from '../components/NotificationBell';
 import { useAuth } from '../contexts/AuthContext';
 import { loadRazorpay } from '../lib/razorpay';
 import { apiError } from '../components/taskUi';
@@ -106,7 +107,7 @@ const Billing = () => {
       <main className="flex-1 overflow-y-auto w-full">
         <header className="h-16 border-b border-border px-8 flex items-center justify-between sticky top-0 bg-background/80 backdrop-blur-md z-20">
           <div className="flex items-center gap-3"><CreditCard className="w-5 h-5 text-primary" /><h2 className="text-xl font-bold tracking-tight">Plan & Billing</h2></div>
-          <ThemeToggle />
+          <div className="flex items-center gap-2"><NotificationBell /><ThemeToggle /></div>
         </header>
 
         <div className="p-8 max-w-5xl mx-auto space-y-8">

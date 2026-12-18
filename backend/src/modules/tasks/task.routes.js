@@ -3,6 +3,7 @@ import * as taskController from "./task.controller.js";
 import { authenticate } from "../../middlewares/auth.js";
 import { tenantScope } from "../../middlewares/tenantScope.js";
 import { authorize } from "../../middlewares/rbac.js";
+import { taskExtrasRouter } from "./task.extras.routes.js";
 
 const taskRouter = Router();
 
@@ -21,5 +22,8 @@ taskRouter.delete("/:id", authorize("admin"), taskController.deleteTask);
 taskRouter.get("/:id/comments", taskController.listComments);
 taskRouter.post("/:id/comments", taskController.addComment);
 taskRouter.delete("/:id/comments/:commentId", taskController.deleteComment);
+
+// Checklist, attachments and history
+taskRouter.use("/:id", taskExtrasRouter);
 
 export { taskRouter };

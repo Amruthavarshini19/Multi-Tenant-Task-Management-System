@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useAuth } from '../contexts/AuthContext';
 import Sidebar from '../components/Sidebar';
 import ThemeToggle from '../components/ThemeToggle';
+import NotificationBell from '../components/NotificationBell';
 import { UserPlus, Mail, Shield, User, CheckCircle2, Clock, Trash2, RotateCw, X, Loader2, Send } from 'lucide-react';
 import { emailProblem } from '../utils/email';
 import { PlanLimitNote } from '../components/taskUi';
@@ -79,6 +80,7 @@ const Members = () => {
         <header className="h-16 border-b border-border px-8 flex items-center justify-between sticky top-0 bg-background/80 backdrop-blur-md z-20">
           <h2 className="text-xl font-bold tracking-tight">Members Directory</h2>
           <div className="flex items-center gap-4">
+            <NotificationBell />
             <ThemeToggle />
             {isAdmin && (
               <button onClick={() => setIsModalOpen(true)}

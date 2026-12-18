@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useAuth } from '../contexts/AuthContext';
 import Sidebar from '../components/Sidebar';
 import ThemeToggle from '../components/ThemeToggle';
+import NotificationBell from '../components/NotificationBell';
 import { useNavigate, Link } from 'react-router-dom';
 import { User, Shield, Moon, Building, Users, AlertTriangle, CheckCircle2, Lock, LogOut, Bell, DoorOpen, Loader2 } from 'lucide-react';
 
@@ -113,6 +114,7 @@ const Settings = () => {
             <h2 className="text-xl font-bold tracking-tight">Settings</h2>
           </div>
           <div className="flex items-center gap-4">
+            <NotificationBell />
             <ThemeToggle />
           </div>
         </header>

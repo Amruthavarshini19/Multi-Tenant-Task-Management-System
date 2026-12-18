@@ -59,7 +59,7 @@ const WorkspaceSwitcher = () => {
       </button>
 
       {open && (
-        <div role="listbox" className="absolute left-0 right-0 top-full mt-2 z-50 bg-card border border-border rounded-xl shadow-xl p-1.5 space-y-0.5">
+        <div role="listbox" className="absolute left-0 right-0 top-full mt-2 z-50 bg-background border border-border rounded-xl shadow-xl p-1.5 space-y-0.5">
           {orgs.map((o) => (
             <button key={o.id} role="option" aria-selected={o.current} disabled={busy}
               onClick={() => (o.current ? setOpen(false) : go(() => switchOrg(o.id)))}

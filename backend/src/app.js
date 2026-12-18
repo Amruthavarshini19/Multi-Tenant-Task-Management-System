@@ -12,6 +12,7 @@ import { auditRouter } from "./modules/audit/audit.routes.js";
 import { inviteRouter } from "./modules/invites/invite.routes.js";
 import { billingRouter } from "./modules/billing/billing.routes.js";
 import { projectRouter } from "./modules/projects/project.routes.js";
+import { notificationRouter } from "./modules/notifications/notification.routes.js";
 import { errorHandler, requestId } from "./middlewares/errorHandler.js";
 import { apiLimiter } from "./middlewares/rateLimits.js";
 import { db } from "./config/db.js";
@@ -84,6 +85,7 @@ app.use("/api/audit", auditRouter);
 app.use("/api/invites", inviteRouter);
 app.use("/api/billing", billingRouter);
 app.use("/api/projects", projectRouter);
+app.use("/api/notifications", notificationRouter);
 
 app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }));
 app.use(errorHandler);

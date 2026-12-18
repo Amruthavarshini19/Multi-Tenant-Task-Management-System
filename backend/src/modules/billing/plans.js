@@ -3,8 +3,8 @@ import { httpError } from "../../utils/http.js";
 
 // Prices are for display; the amount actually charged is set on the Razorpay plan.
 export const PLANS = {
-    free: { id: "free", name: "Free", priceInr: 0, limits: { members: 5, tasks: 100 } },
-    pro: { id: "pro", name: "Pro", priceInr: Number(process.env.PRO_PRICE_INR || 799), limits: { members: null, tasks: null } },
+    free: { id: "free", name: "Free", priceInr: 0, limits: { members: 5, tasks: 100, storageMb: 100 } },
+    pro: { id: "pro", name: "Pro", priceInr: Number(process.env.PRO_PRICE_INR || 799), limits: { members: null, tasks: null, storageMb: 5120 } },
 };
 
 /**
@@ -33,7 +33,9 @@ export async function getUsage(orgId) {
             (SELECT count(*)::int FROM memberships WHERE org_id = $1) AS members,
             (SELECT count(*)::int FROM invitations WHERE org_id = $1 AND accepted_at IS NULL
                 AND revoked_at IS NULL AND expires_at > NOW()) AS pending_invites,
-            (SELECT count(*)::int FROM tasks WHERE org_id = $1) AS tasks`, [orgId]);
+            (SELECT count(*)::int FROM tasks WHERE org_id = $1) AS tasks,
+            (SELECT COALESCE(sum(size_bytes), 0)::bigint FROM task_attachments WHERE org_id = $1) AS storage_bytes`, [orgId]);
+    u.storage_bytes = Number(u.storage_bytes);
     return u;
 }
 
@@ -55,4 +57,16 @@ export async function assertCanAddTask(orgId) {
     if (max === null) return;
     const u = await getUsage(orgId);
     if (u.tasks >= max) throw limitError("tasks", max);
+}
+
+export async function assertCanStore(orgId, bytes) {
+    const org = await getOrgBilling(orgId);
+    const maxMb = PLANS[org.effective_plan].limits.storageMb;
+    const u = await getUsage(orgId);
+    if (u.storage_bytes + bytes > maxMb * 1024 * 1024) {
+        const msg = org.effective_plan === "free"
+            ? `The Free plan includes ${maxMb} MB of file storage. Delete some files or upgrade to Pro.`
+            : `This workspace has used its ${Math.round(maxMb / 1024)} GB of file storage.`;
+        throw httpError(402, msg, "PLAN_LIMIT");
+    }
 }

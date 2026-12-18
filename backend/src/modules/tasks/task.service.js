@@ -3,13 +3,17 @@ import { createAuditEntry } from "../audit/audit.service.js";
 import { httpError, isUuid } from "../../utils/http.js";
 import { getVisibleProject, projectVisibleSql, userCanSeeProject } from "../projects/project.service.js";
 import { publishTaskEvent } from "../../utils/events.js";
+import { notify } from "../notifications/notification.service.js";
 import { notifyTaskAssigned } from "../../utils/notify.js";
 import { cleanTaskInput, STATUSES, PRIORITIES } from "./task.validation.js";
 
 const TASK_COLUMNS = `
     t.*, a.email AS assignee_email, c.email AS creator_email,
     p.name AS project_name, p.color AS project_color, pc.name AS column_name,
-    (SELECT count(*)::int FROM task_comments tc WHERE tc.task_id = t.id) AS comment_count`;
+    (SELECT count(*)::int FROM task_comments tc WHERE tc.task_id = t.id) AS comment_count,
+    (SELECT count(*)::int FROM task_checklist_items ci WHERE ci.task_id = t.id) AS checklist_total,
+    (SELECT count(*)::int FROM task_checklist_items ci WHERE ci.task_id = t.id AND ci.done) AS checklist_done,
+    (SELECT count(*)::int FROM task_attachments ta WHERE ta.task_id = t.id) AS attachment_count`;
 const TASK_FROM = `
     FROM tasks t
     JOIN projects p ON p.id = t.project_id
@@ -267,22 +271,46 @@ export async function deleteTask(user, taskId) {
 export async function listComments(user, taskId) {
     await getTask(user, taskId); // visibility check
     const { rows } = await db.query(
-        `SELECT tc.id, tc.body, tc.created_at, tc.author_id, u.email AS author_email
+        `SELECT tc.id, tc.body, tc.created_at, tc.author_id, tc.mentions, u.email AS author_email,
+                COALESCE((SELECT json_agg(json_build_object('id', mu.id, 'email', mu.email))
+                          FROM users mu WHERE mu.id = ANY(tc.mentions)), '[]') AS mentioned
          FROM task_comments tc LEFT JOIN users u ON u.id = tc.author_id
          WHERE tc.task_id = $1 ORDER BY tc.created_at`, [taskId]);
     return rows;
 }
 
-export async function addComment(user, taskId, body) {
+/**
+ * Adds a comment. `mentions` are user IDs picked in the @ menu; only people
+ * who can see the task's project are kept. They get a "mentioned" notification;
+ * the assignee and creator get a "commented" one.
+ */
+export async function addComment(user, taskId, body, mentions = []) {
     const task = await getTask(user, taskId);
     const text = String(body || "").trim();
     if (!text) throw httpError(400, "Comment can't be empty");
     if (text.length > 5000) throw httpError(400, "Comment must be 5000 characters or fewer");
+    let mentionIds = [...new Set((Array.isArray(mentions) ? mentions : []).filter(isUuid))].slice(0, 20);
+    if (mentionIds.length) {
+        const project = { id: task.project_id, org_id: task.org_id, is_private: false };
+        const { rows: [p] } = await db.query("SELECT * FROM projects WHERE id = $1", [task.project_id]);
+        Object.assign(project, p);
+        const ok = [];
+        for (const id of mentionIds) if (await userCanSeeProject(project, id)) ok.push(id);
+        mentionIds = ok;
+    }
     const { rows: [comment] } = await db.query(
-        `INSERT INTO task_comments (task_id, org_id, author_id, body) VALUES ($1, $2, $3, $4)
-         RETURNING id, body, created_at, author_id`, [taskId, user.orgId, user.userId, text]);
+        `INSERT INTO task_comments (task_id, org_id, author_id, body, mentions) VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, body, created_at, author_id, mentions`, [taskId, user.orgId, user.userId, text, mentionIds]);
     await createAuditEntry({ orgId: user.orgId, actorId: user.userId, action: "comment.added",
         entityType: "task", entityId: taskId, diff: { title: task.title } });
+
+    const excerpt = text.length > 140 ? `${text.slice(0, 140)}…` : text;
+    await notify({ userIds: mentionIds, orgId: user.orgId, type: "task.mentioned", task, actorId: user.userId,
+        data: { excerpt }, orgName: user.orgName });
+    const others = [task.assigned_to, task.created_by].filter((id) => id && !mentionIds.includes(id));
+    await notify({ userIds: others, orgId: user.orgId, type: "task.commented", task, actorId: user.userId,
+        data: { excerpt }, orgName: user.orgName });
+    publishTaskEvent(user, task, "task.updated");
     return comment;
 }
 

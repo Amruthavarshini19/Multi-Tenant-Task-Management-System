@@ -39,7 +39,7 @@ export const listComments = asyncWrap(async (req, res) => {
 });
 
 export const addComment = asyncWrap(async (req, res) => {
-    res.status(201).json(await taskService.addComment(req.user, req.params.id, req.body.body));
+    res.status(201).json(await taskService.addComment(req.user, req.params.id, req.body.body, req.body.mentions));
 });
 
 export const deleteComment = asyncWrap(async (req, res) => {
