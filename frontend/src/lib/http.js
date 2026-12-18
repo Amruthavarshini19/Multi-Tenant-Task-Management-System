@@ -13,6 +13,8 @@ export const setAccessToken = (token) => {
   else delete axios.defaults.headers.common['Authorization'];
 };
 
+export const getAccessToken = () => accessToken;
+
 export const setSessionEndedHandler = (fn) => { onSessionEnded = fn; };
 
 /** Exchanges the refresh cookie for a new access token. Concurrent callers share one request. */

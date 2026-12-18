@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { setAccessToken, refreshAccessToken, setSessionEndedHandler } from '../lib/http';
+import { startLive, stopLive } from '../lib/live';
 
 const AuthContext = createContext();
 
@@ -25,6 +26,13 @@ export const AuthProvider = ({ children }) => {
       .catch(() => endSession())
       .finally(() => setLoading(false));
   }, [endSession]);
+
+  // One live-updates stream per signed-in workspace
+  useEffect(() => {
+    if (!user) { stopLive(); return; }
+    startLive();
+    return stopLive;
+  }, [user?.id, user?.orgId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const applySession = useCallback((data) => {
     setAccessToken(data.accessToken);

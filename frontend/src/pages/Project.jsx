@@ -36,6 +36,12 @@ const Project = () => {
     .catch((err) => setError(apiError(err, 'Could not open this project'))), [id]);
 
   useEffect(() => { setProject(null); setQuery({}); load(); }, [load]);
+  // Columns or settings changed elsewhere
+  useEffect(() => {
+    const onChange = (e) => { if (e.detail?.projectId === id) load(); };
+    window.addEventListener('taskflow:projects-changed', onChange);
+    return () => window.removeEventListener('taskflow:projects-changed', onChange);
+  }, [id, load]);
   useEffect(() => { try { localStorage.setItem(viewKey(id), view); } catch { /* storage unavailable */ } }, [id, view]);
 
   const onTasksLoaded = (tasks) => setLabels((old) => [...new Set([...old, ...tasks.flatMap((t) => t.labels || [])])].sort());

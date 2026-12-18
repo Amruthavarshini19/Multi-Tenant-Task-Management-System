@@ -15,6 +15,8 @@ if (process.env.DISABLE_JOBS !== "true") startDueReminderJob();
 // Let in-flight requests finish when Docker stops the container
 const shutdown = (signal) => {
     console.log(`${signal} received, shutting down`);
+    // Open live-update streams would keep the server from closing
+    server.closeAllConnections?.();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(1), 10_000).unref();
 };

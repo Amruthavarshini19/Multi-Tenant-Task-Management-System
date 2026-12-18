@@ -24,6 +24,8 @@ export async function setup() {
 }
 
 export async function teardown() {
+    const { closeEvents } = await import("../src/utils/events.js");
+    await closeEvents();
     await db.end();
     await redis.quit();
 }

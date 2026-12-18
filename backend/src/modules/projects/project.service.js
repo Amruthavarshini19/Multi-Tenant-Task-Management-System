@@ -1,6 +1,7 @@
 import { db } from "../../config/db.js";
 import { httpError, isUuid } from "../../utils/http.js";
 import { createAuditEntry } from "../audit/audit.service.js";
+import { publishOrgEvent } from "../../utils/events.js";
 
 export const CATEGORIES = ["todo", "in_progress", "done"];
 export const DEFAULT_COLUMNS = [
@@ -141,6 +142,7 @@ export async function createProject(user, data) {
     }
     await createAuditEntry({ orgId: user.orgId, actorId: user.userId, action: "project.created",
         entityType: "project", entityId: project.id, diff: { name: project.name } });
+    publishOrgEvent(user.orgId, { type: "project.changed", projectId: project.id });
     return getProjectDetails(user, project.id);
 }
 
@@ -167,6 +169,7 @@ export async function updateProject(user, projectId, data) {
     await createAuditEntry({ orgId: user.orgId, actorId: user.userId,
         action: data.archived === true ? "project.archived" : "project.updated",
         entityType: "project", entityId: p.id, diff: { name: input.name ?? p.name } });
+    publishOrgEvent(user.orgId, { type: "project.changed", projectId: p.id });
     return getProjectDetails(user, p.id);
 }
 
@@ -174,6 +177,7 @@ export async function deleteProject(user, projectId, { confirmName }) {
     const p = await getVisibleProject(user, projectId);
     if (String(confirmName || "").trim() !== p.name) throw httpError(400, "Type the project name exactly to confirm");
     await db.query("DELETE FROM projects WHERE id = $1", [p.id]); // tasks, columns, comments cascade
+    publishOrgEvent(user.orgId, { type: "project.changed", projectId: p.id });
     await createAuditEntry({ orgId: user.orgId, actorId: user.userId, action: "project.deleted",
         entityType: "project", entityId: p.id, diff: { name: p.name } });
 }
@@ -201,6 +205,7 @@ export async function addColumn(user, projectId, data) {
     if (n >= 12) throw httpError(400, "A project can have at most 12 columns");
     await db.query("INSERT INTO project_columns (project_id, name, category, position) VALUES ($1, $2, $3, $4)",
         [p.id, input.name, input.category, Number(maxpos) + 1]);
+    publishOrgEvent(user.orgId, { type: "project.changed", projectId: p.id });
     return getProjectDetails(user, p.id);
 }
 
@@ -223,6 +228,7 @@ export async function updateColumn(user, projectId, columnId, data) {
     } finally {
         client.release();
     }
+    publishOrgEvent(user.orgId, { type: "project.changed", projectId: p.id });
     return getProjectDetails(user, p.id);
 }
 
@@ -242,6 +248,7 @@ export async function reorderColumns(user, projectId, columnIds) {
     } finally {
         client.release();
     }
+    publishOrgEvent(user.orgId, { type: "project.changed", projectId: p.id });
     return getProjectDetails(user, p.id);
 }
 
@@ -273,5 +280,6 @@ export async function deleteColumn(user, projectId, columnId, { moveTo } = {}) {
     } finally {
         client.release();
     }
+    publishOrgEvent(user.orgId, { type: "project.changed", projectId: p.id });
     return getProjectDetails(user, p.id);
 }

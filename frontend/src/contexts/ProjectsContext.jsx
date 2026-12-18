@@ -25,6 +25,12 @@ export const ProjectsProvider = ({ children }) => {
 
   useEffect(() => { setLoaded(false); reload(); }, [user?.orgId, reload]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Someone added, renamed or removed a project or its columns
+  useEffect(() => {
+    window.addEventListener('taskflow:projects-changed', reload);
+    return () => window.removeEventListener('taskflow:projects-changed', reload);
+  }, [reload]);
+
   return <ProjectsContext.Provider value={{ projects, loaded, reload }}>{children}</ProjectsContext.Provider>;
 };
 

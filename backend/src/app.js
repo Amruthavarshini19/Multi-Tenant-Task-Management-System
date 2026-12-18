@@ -13,6 +13,7 @@ import { inviteRouter } from "./modules/invites/invite.routes.js";
 import { billingRouter } from "./modules/billing/billing.routes.js";
 import { projectRouter } from "./modules/projects/project.routes.js";
 import { notificationRouter } from "./modules/notifications/notification.routes.js";
+import { eventsRouter } from "./modules/events.routes.js";
 import { errorHandler, requestId } from "./middlewares/errorHandler.js";
 import { apiLimiter } from "./middlewares/rateLimits.js";
 import { db } from "./config/db.js";
@@ -38,7 +39,7 @@ if (process.env.NODE_ENV !== "test") {
         durationMs: Number(tokens["response-time"](req, res)), ip: req.ip, userId: tokens.user(req), orgId: tokens.org(req),
     });
     app.use(morgan(process.env.NODE_ENV === "production" ? json : ":id :remote-addr :method :url :status :response-time ms", {
-        skip: (req) => req.path.startsWith("/health"),
+        skip: (req) => req.path.startsWith("/health") || req.originalUrl.startsWith("/api/events"),
     }));
 }
 app.use(cookieParser());
@@ -76,6 +77,8 @@ app.get("/health/ready", async (_req, res) => {
     res.status(ok ? 200 : 503).json({ status: ok ? "ok" : "degraded", database, redis: cache });
 });
 
+// Live updates stream (one long request; not counted by the rate limiter)
+app.use("/api/events", eventsRouter);
 app.use("/api", apiLimiter);
 app.use("/api/auth", authRouter);
 app.use("/api/orgs", orgRouter);
