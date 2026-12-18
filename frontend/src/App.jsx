@@ -1,13 +1,15 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { ProjectsProvider } from './contexts/ProjectsContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import Auth from './pages/Auth';
 import Dashboard from './pages/Dashboard';
 import Members from './pages/Members';
 import AuditLogs from './pages/AuditLogs';
 import AuthCallback from './pages/AuthCallback';
-import MyTasks from './pages/MyTasks';
+import MyWork from './pages/MyWork';
+import Project from './pages/Project';
 import Settings from './pages/Settings';
 import ResetPassword from './pages/ResetPassword';
 import VerifyEmail from './pages/VerifyEmail';
@@ -36,6 +38,8 @@ const AppRoutes = () => {
       <Route path="/refunds" element={<Refunds />} />
       <Route path="/contact" element={<Contact />} />
       <Route path="/billing" element={<ProtectedRoute><Billing /></ProtectedRoute>} />
+      <Route path="/my-work" element={<ProtectedRoute><MyWork /></ProtectedRoute>} />
+      <Route path="/projects/:id" element={<ProtectedRoute><Project /></ProtectedRoute>} />
       <Route 
         path="/dashboard" 
         element={
@@ -60,14 +64,7 @@ const AppRoutes = () => {
           </ProtectedRoute>
         } 
       />
-      <Route 
-        path="/my-tasks" 
-        element={
-          <ProtectedRoute>
-            <MyTasks />
-          </ProtectedRoute>
-        } 
-      />
+      <Route path="/my-tasks" element={<Navigate to="/my-work" replace />} />
       <Route 
         path="/settings" 
         element={
@@ -87,7 +84,9 @@ function App() {
       <AuthProvider>
         <Router>
           <div className="min-h-screen transition-colors duration-300">
-            <AppRoutes />
+            <ProjectsProvider>
+              <AppRoutes />
+            </ProjectsProvider>
           </div>
         </Router>
       </AuthProvider>

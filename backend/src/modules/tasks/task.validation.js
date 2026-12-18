@@ -43,5 +43,10 @@ export function cleanTaskInput(data, { requireTitle = false } = {}) {
         else if (!isUuid(data.assignedTo)) throw httpError(400, "Invalid assignee");
         else out.assignedTo = data.assignedTo;
     }
+    for (const key of ["projectId", "columnId"]) {
+        if (data[key] === undefined) continue;
+        if (!isUuid(data[key])) throw httpError(400, `Invalid ${key === "projectId" ? "project" : "column"}`);
+        out[key] = data[key];
+    }
     return out;
 }

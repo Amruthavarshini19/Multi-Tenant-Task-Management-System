@@ -12,6 +12,7 @@ import { switchSessionOrg, revokeUserAccessTokens } from "../auth/session.servic
 const revokeOrgSessionsAfterDelete = (userId) => revokeUserAccessTokens(userId);
 import { sendSession } from "../auth/auth.controller.js";
 import { createAuditEntry } from "../audit/audit.service.js";
+import { setUpNewWorkspace } from "../projects/onboarding.js";
 
 const orgRouter = Router();
 orgRouter.use(authenticate);
@@ -52,6 +53,7 @@ orgRouter.post("/", asyncWrap(async (req, res) => {
         ({ rows: [org] } = await client.query(
             "INSERT INTO organizations (name, slug) VALUES ($1, $2) RETURNING id, name", [name, slugify(name)]));
         await client.query("INSERT INTO memberships (user_id, org_id, role) VALUES ($1, $2, 'admin')", [req.user.userId, org.id]);
+        await setUpNewWorkspace(client, { orgId: org.id, userId: req.user.userId });
         await client.query("COMMIT");
     } catch (e) {
         await client.query("ROLLBACK").catch(() => {});

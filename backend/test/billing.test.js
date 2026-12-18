@@ -83,8 +83,12 @@ test("Free plan: 5 members (pending invites count) and 100 tasks", async () => {
     assert.equal(blocked.status, 402);
     assert.equal(blocked.body.code, "PLAN_LIMIT");
 
-    await db.query(`INSERT INTO tasks (org_id, created_by, title)
-        SELECT $1, $2, 'bulk ' || g FROM generate_series(1, 100) g`, [admin.user.orgId, admin.user.id]);
+    await db.query(`INSERT INTO tasks (org_id, project_id, column_id, created_by, title)
+        SELECT $1, p.id, pc.id, $2, 'bulk ' || g
+        FROM generate_series(1, 100) g
+        CROSS JOIN LATERAL (SELECT id FROM projects WHERE org_id = $1 LIMIT 1) p
+        CROSS JOIN LATERAL (SELECT id FROM project_columns WHERE project_id = p.id ORDER BY position LIMIT 1) pc`,
+        [admin.user.orgId, admin.user.id]);
     const t = await api().post("/api/tasks").set(admin.auth).send({ title: "one too many" });
     assert.equal(t.status, 402);
     assert.match(t.body.error, /100 tasks/);

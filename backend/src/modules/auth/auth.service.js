@@ -8,6 +8,7 @@ import {
 } from "../../utils/email.js";
 import { createSession, revokeSession, revokeAllSessions } from "./session.service.js";
 import { loginFailures } from "../../middlewares/rateLimits.js";
+import { setUpNewWorkspace } from "../projects/onboarding.js";
 
 const httpError = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 
@@ -40,6 +41,7 @@ export async function register({ orgName, email, password }) {
             [org.id, email, hash, token, expires]
         );
         await client.query("INSERT INTO memberships(user_id, org_id, role) VALUES($1,$2,'admin')", [user.id, org.id]);
+        await setUpNewWorkspace(client, { orgId: org.id, userId: user.id });
         await sendVerificationEmail(email, token);
         await client.query("COMMIT");
         return { message: "Check your inbox to verify your email address.", email };
@@ -204,6 +206,7 @@ export async function oauthCallback({ provider, profile }) {
             [org.id, email, provider, profile.id]
         );
         await client.query("INSERT INTO memberships(user_id, org_id, role) VALUES($1,$2,'admin')", [user.id, org.id]);
+        await setUpNewWorkspace(client, { orgId: org.id, userId: user.id });
         await client.query("COMMIT");
         return { userId: user.id };
     } catch (e) {

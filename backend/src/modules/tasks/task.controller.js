@@ -8,6 +8,10 @@ export const getTasks = asyncWrap(async (req, res) => {
     res.json(rows);
 });
 
+export const getStats = asyncWrap(async (req, res) => {
+    res.json(await taskService.getStats(req.user));
+});
+
 export const getTask = asyncWrap(async (req, res) => {
     res.json(await taskService.getTask(req.user, req.params.id));
 });
@@ -19,6 +23,10 @@ export const createTask = asyncWrap(async (req, res) => {
 
 export const updateTask = asyncWrap(async (req, res) => {
     res.json(await taskService.updateTask(req.user, req.params.id, req.body));
+});
+
+export const moveTask = asyncWrap(async (req, res) => {
+    res.json(await taskService.moveTask(req.user, req.params.id, req.body));
 });
 
 export const deleteTask = asyncWrap(async (req, res) => {

@@ -1,14 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { X, Loader2, CheckCircle2, Type, Calendar, Tag, UserPlus, Flag, Hash, Pencil } from 'lucide-react';
-import { PRIORITIES, STATUSES, apiError, shortName, PlanLimitNote } from './taskUi';
+import { X, Loader2, CheckCircle2, Type, Calendar, Tag, UserPlus, Flag, Hash, Pencil, Folder } from 'lucide-react';
+import { PRIORITIES, apiError, shortName, PlanLimitNote } from './taskUi';
+import { useProjects } from '../contexts/ProjectsContext';
 
-const blank = () => ({ title: '', description: '', status: 'todo', priority: 'medium', labels: '', dueDate: '', assignedTo: '' });
+const blank = (projectId = '', columnId = '') => ({ title: '', description: '', projectId, columnId, priority: 'medium', labels: '', dueDate: '', assignedTo: '' });
 
 const fromTask = (t) => ({
   title: t.title || '',
   description: t.description || '',
-  status: t.status,
+  projectId: t.project_id,
+  columnId: t.column_id,
   priority: t.priority || 'medium',
   labels: (t.labels || []).join(', '),
   dueDate: t.due_date ? String(t.due_date).slice(0, 10) : '',
@@ -16,7 +18,9 @@ const fromTask = (t) => ({
 });
 
 /** Create a task, or edit one when `task` is passed. Admins only. */
-const TaskModal = ({ isOpen, onClose, onTaskCreated, onSaved, task = null }) => {
+const TaskModal = ({ isOpen, onClose, onTaskCreated, onSaved, task = null, projectId = '', columnId = '' }) => {
+  const { projects } = useProjects();
+  const [columns, setColumns] = useState([]);
   const editing = Boolean(task);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -27,9 +31,18 @@ const TaskModal = ({ isOpen, onClose, onTaskCreated, onSaved, task = null }) => 
   useEffect(() => {
     if (!isOpen) return;
     setError('');
-    setFormData(task ? fromTask(task) : blank());
+    setFormData(task ? fromTask(task) : blank(projectId || projects[0]?.id || '', columnId));
     axios.get('/api/users').then(({ data }) => setMembers(data || [])).catch(() => {});
-  }, [isOpen, task]);
+  }, [isOpen, task]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Columns of the chosen project
+  useEffect(() => {
+    if (!isOpen || !formData.projectId) return;
+    axios.get(`/api/projects/${formData.projectId}`).then(({ data }) => {
+      setColumns(data.columns);
+      setFormData((f) => (data.columns.some((c) => c.id === f.columnId) ? f : { ...f, columnId: data.columns[0]?.id || '' }));
+    }).catch(() => setColumns([]));
+  }, [isOpen, formData.projectId]);
 
   if (!isOpen) return null;
 
@@ -44,6 +57,8 @@ const TaskModal = ({ isOpen, onClose, onTaskCreated, onSaved, task = null }) => 
       labels: formData.labels.split(',').map((l) => l.trim()).filter(Boolean),
       dueDate: formData.dueDate || null,
       assignedTo: formData.assignedTo || null,
+      projectId: formData.projectId || undefined,
+      columnId: formData.columnId || undefined,
     };
     try {
       const { data } = editing
@@ -93,9 +108,16 @@ const TaskModal = ({ isOpen, onClose, onTaskCreated, onSaved, task = null }) => 
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label icon={Tag} htmlFor="task-status">Status</Label>
-              <select id="task-status" className={`${field} cursor-pointer`} value={formData.status} onChange={set('status')}>
-                {STATUSES.map((s) => <option key={s.value} value={s.value} className="bg-background text-foreground">{s.label}</option>)}
+              <Label icon={Folder} htmlFor="task-project">Project</Label>
+              <select id="task-project" required className={`${field} cursor-pointer`} value={formData.projectId}
+                onChange={(e) => setFormData({ ...formData, projectId: e.target.value, columnId: '' })}>
+                {projects.map((p) => <option key={p.id} value={p.id} className="bg-background text-foreground">{p.name}</option>)}
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label icon={Tag} htmlFor="task-column">Column</Label>
+              <select id="task-column" required className={`${field} cursor-pointer`} value={formData.columnId} onChange={set('columnId')}>
+                {columns.map((c) => <option key={c.id} value={c.id} className="bg-background text-foreground">{c.name}</option>)}
               </select>
             </div>
             <div className="space-y-2">

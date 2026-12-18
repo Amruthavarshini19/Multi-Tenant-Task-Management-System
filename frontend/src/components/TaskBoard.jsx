@@ -1,63 +1,122 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import { Calendar, MessageSquare, GripVertical, X } from 'lucide-react';
+import { Calendar, MessageSquare, Plus, CheckSquare as ChecklistIcon, Paperclip } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import TaskDrawer from './TaskDrawer';
-import { PRIORITIES, STATUSES, PriorityBadge, LabelChips, formatDue, isOverdue, shortName, apiError } from './taskUi';
+import { PriorityBadge, LabelChips, formatDue, isOverdue, shortName, apiError } from './taskUi';
+
+const CATEGORY_DOT = { todo: 'bg-slate-400', in_progress: 'bg-orange-500', done: 'bg-green-500' };
+
+export const TaskCard = ({ task, onOpen, draggable, onDragStart, onDragEnd, dragging, showProject }) => (
+  <div role="button" tabIndex={0} draggable={draggable}
+    onDragStart={onDragStart} onDragEnd={onDragEnd}
+    onClick={() => onOpen(task.id)}
+    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(task.id); } }}
+    data-task-id={task.id}
+    className={`task-card p-3.5 rounded-xl border-l-4 border-l-transparent hover:border-l-primary cursor-pointer text-left ${dragging ? 'opacity-40' : ''}`}>
+    <div className="flex items-center justify-between gap-2 mb-1.5">
+      <PriorityBadge priority={task.priority} />
+      {showProject && <span className="text-[10px] font-semibold truncate" style={{ color: task.project_color }}>{task.project_name}</span>}
+    </div>
+    <h5 className="font-bold text-sm mb-1 break-words">{task.title}</h5>
+    <LabelChips labels={task.labels} />
+    <div className="flex items-center justify-between pt-2.5 mt-2.5 border-t border-border/50 text-[11px]">
+      <span className={`flex items-center gap-1 font-bold ${isOverdue(task) ? 'text-destructive' : 'text-primary/70'}`}>
+        <Calendar className="w-3 h-3" />{formatDue(task.due_date) || 'No date'}
+      </span>
+      <span className="flex items-center gap-2.5 text-muted-foreground">
+        {task.checklist_total > 0 && (
+          <span className={`flex items-center gap-1 ${task.checklist_done === task.checklist_total ? 'text-green-600' : ''}`}>
+            <ChecklistIcon className="w-3 h-3" />{task.checklist_done}/{task.checklist_total}
+          </span>
+        )}
+        {task.attachment_count > 0 && <span className="flex items-center gap-1"><Paperclip className="w-3 h-3" />{task.attachment_count}</span>}
+        {task.comment_count > 0 && <span className="flex items-center gap-1"><MessageSquare className="w-3 h-3" />{task.comment_count}</span>}
+        <span className="font-semibold" title={task.assignee_email || 'Unassigned'}>{shortName(task.assignee_email)}</span>
+      </span>
+    </div>
+  </div>
+);
 
 /**
- * Kanban board with search, filters, drag-and-drop between columns and a
- * details panel. Admins can move any task; members only their own.
+ * A project's Kanban board. Columns come from the project. Drag cards to any
+ * position; admins can quick-add tasks. Members can move only their own tasks.
  */
-const TaskBoard = ({ search = '', statusFilter = 'all', refreshKey = 0, onTasksLoaded, showFilters = true }) => {
+const TaskBoard = ({ project, query = {}, refreshKey = 0, onTasksLoaded }) => {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [filters, setFilters] = useState({ priority: '', assignee: '', label: '' });
-  const [members, setMembers] = useState([]);
   const [openTaskId, setOpenTaskId] = useState(null);
   const [dragId, setDragId] = useState(null);
-  const [dragOver, setDragOver] = useState(null);
+  const [drop, setDrop] = useState(null); // { columnId, index }
+  const [adding, setAdding] = useState(null); // columnId with the quick-add box open
+  const [newTitle, setNewTitle] = useState('');
   const loadedCb = useRef(onTasksLoaded);
   loadedCb.current = onTasksLoaded;
-
-  const filtered = Boolean(search || filters.priority || filters.assignee || filters.label);
+  const queryKey = JSON.stringify(query);
 
   const load = useCallback(async () => {
     try {
-      const params = { q: search || undefined, ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)) };
+      const params = { projectId: project.id, ...Object.fromEntries(Object.entries(JSON.parse(queryKey)).filter(([, v]) => v)) };
       const { data } = await axios.get('/api/tasks', { params });
-      setTasks(data || []);
+      setTasks(data);
       setError('');
-      loadedCb.current?.(data || [], { filtered });
+      loadedCb.current?.(data);
     } catch (err) {
       setError(apiError(err, 'Could not load tasks'));
     } finally {
       setLoading(false);
     }
-  }, [search, filters, filtered]);
+  }, [project.id, queryKey]);
 
-  // Debounce typing in the search box
   useEffect(() => {
-    const t = setTimeout(load, search ? 250 : 0);
+    const t = setTimeout(load, JSON.parse(queryKey).q ? 250 : 0);
     return () => clearTimeout(t);
-  }, [load, refreshKey, search]);
+  }, [load, refreshKey, queryKey]);
 
+  // Live updates: refetch when something in this project changes
   useEffect(() => {
-    if (isAdmin && showFilters) axios.get('/api/users').then(({ data }) => setMembers(data || [])).catch(() => {});
-  }, [isAdmin, showFilters]);
+    const onChange = (e) => { if (!e.detail?.projectId || e.detail.projectId === project.id) load(); };
+    window.addEventListener('taskflow:tasks-changed', onChange);
+    return () => window.removeEventListener('taskflow:tasks-changed', onChange);
+  }, [project.id, load]);
 
-  const canMove = (task) => isAdmin || task.assigned_to === user?.id;
+  const canMove = (t) => isAdmin || t.assigned_to === user?.id;
+  const columnTasks = (colId) => tasks.filter((t) => t.column_id === colId);
 
-  const moveTask = async (taskId, status) => {
-    const task = tasks.find((t) => t.id === taskId);
-    if (!task || task.status === status) return;
+  const onCardDragOver = (e, colId, index) => {
+    if (!dragId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const r = e.currentTarget.getBoundingClientRect();
+    setDrop({ columnId: colId, index: e.clientY > r.top + r.height / 2 ? index + 1 : index });
+  };
+
+  const commitDrop = async () => {
+    const target = drop;
+    const id = dragId;
+    setDrop(null);
+    setDragId(null);
+    if (!target || !id) return;
+    const task = tasks.find((t) => t.id === id);
+    const col = project.columns.find((c) => c.id === target.columnId);
+    // Index among the other cards of the target column
+    let index = target.index;
+    const current = columnTasks(target.columnId);
+    const from = current.findIndex((t) => t.id === id);
+    if (from !== -1 && from < index) index -= 1;
+    if (task.column_id === target.columnId && from === index) return;
+
     const previous = tasks;
-    setTasks((ts) => ts.map((t) => (t.id === taskId ? { ...t, status } : t))); // optimistic
+    const without = tasks.filter((t) => t.id !== id);
+    const moved = { ...task, column_id: col.id, status: col.category };
+    const targetList = without.filter((t) => t.column_id === col.id);
+    targetList.splice(index, 0, moved);
+    setTasks([...without.filter((t) => t.column_id !== col.id), ...targetList]); // optimistic
     try {
-      await axios.put(`/api/tasks/${taskId}`, { status });
+      await axios.put(`/api/tasks/${id}/move`, { columnId: col.id, index });
       load();
     } catch (err) {
       setTasks(previous);
@@ -65,100 +124,75 @@ const TaskBoard = ({ search = '', statusFilter = 'all', refreshKey = 0, onTasksL
     }
   };
 
-  const allLabels = [...new Set(tasks.flatMap((t) => t.labels || []))].sort();
-  const visibleStatuses = statusFilter === 'all' ? STATUSES : STATUSES.filter((s) => s.value === statusFilter);
-  const select = 'h-9 bg-secondary/50 rounded-lg px-3 border-none text-xs font-semibold cursor-pointer';
+  const quickAdd = async (e, colId) => {
+    e.preventDefault();
+    if (!newTitle.trim()) return;
+    try {
+      await axios.post('/api/tasks', { title: newTitle, projectId: project.id, columnId: colId });
+      setNewTitle('');
+      load();
+    } catch (err) {
+      setError(apiError(err, 'Could not add the task'));
+    }
+  };
+
+  if (loading) {
+    return <div className="flex gap-4">{project.columns.map((c) => <div key={c.id} className="h-80 flex-1 min-w-[260px] glass-card rounded-3xl animate-pulse" />)}</div>;
+  }
 
   return (
-    <div className="space-y-4">
-      {showFilters && (
-        <div className="flex flex-wrap items-center gap-2">
-          <select aria-label="Filter by priority" className={select} value={filters.priority} onChange={(e) => setFilters({ ...filters, priority: e.target.value })}>
-            <option value="">All priorities</option>
-            {PRIORITIES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
-          </select>
-          {isAdmin && (
-            <select aria-label="Filter by assignee" className={select} value={filters.assignee} onChange={(e) => setFilters({ ...filters, assignee: e.target.value })}>
-              <option value="">Everyone</option>
-              <option value="me">Assigned to me</option>
-              <option value="none">Unassigned</option>
-              {members.map((m) => <option key={m.id} value={m.id}>{shortName(m.email)}</option>)}
-            </select>
-          )}
-          {(allLabels.length > 0 || filters.label) && (
-            <select aria-label="Filter by label" className={select} value={filters.label} onChange={(e) => setFilters({ ...filters, label: e.target.value })}>
-              <option value="">All labels</option>
-              {[...new Set([...allLabels, filters.label].filter(Boolean))].map((l) => <option key={l} value={l}>#{l}</option>)}
-            </select>
-          )}
-          {(filters.priority || filters.assignee || filters.label) && (
-            <button onClick={() => setFilters({ priority: '', assignee: '', label: '' })} className="h-9 px-3 rounded-lg text-xs font-semibold text-muted-foreground hover:bg-secondary flex items-center gap-1">
-              <X className="w-3.5 h-3.5" /> Clear filters
-            </button>
-          )}
-          <span className="text-xs text-muted-foreground ml-auto hidden md:inline">Drag cards between columns to change status</span>
-        </div>
-      )}
-
+    <div className="space-y-3">
       {error && <div role="alert" className="text-sm text-destructive font-medium bg-destructive/10 p-3 rounded-lg">{error}</div>}
-
-      {loading ? (
-        <div className="grid grid-cols-3 gap-6 animate-pulse">
-          {[1, 2, 3].map((i) => <div key={i} className="h-96 glass-card rounded-3xl" />)}
-        </div>
-      ) : (
-        <div className="flex gap-6 overflow-x-auto pb-4 custom-scrollbar">
-          {visibleStatuses.map((col) => {
-            const columnTasks = tasks.filter((t) => t.status === col.value);
-            const isTarget = dragOver === col.value && dragId;
-            return (
-              <div key={col.value}
-                onDragOver={(e) => { if (dragId) { e.preventDefault(); setDragOver(col.value); } }}
-                onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDragOver(null); }}
-                onDrop={(e) => { e.preventDefault(); setDragOver(null); if (dragId) moveTask(dragId, col.value); setDragId(null); }}
-                className={`flex-1 min-w-[300px] column-card rounded-3xl p-4 flex flex-col gap-4 transition-colors ${isTarget ? 'ring-2 ring-primary/50 bg-primary/5' : ''}`}>
-                <div className="flex items-center justify-between px-2">
-                  <h4 className="font-bold flex items-center gap-2"><div className={`w-3 h-3 rounded-full ${col.dot}`} />{col.label}</h4>
-                  <span className="text-xs bg-secondary text-muted-foreground px-2 py-0.5 rounded-full font-bold">{columnTasks.length}</span>
-                </div>
-                <div className="flex flex-col gap-3 min-h-[80px]">
-                  {columnTasks.length === 0 ? (
-                    <div className="p-8 text-center text-sm text-muted-foreground border-2 border-dashed border-border/50 rounded-2xl">
-                      {filtered ? 'No matching tasks' : 'No tasks here'}
-                    </div>
-                  ) : columnTasks.map((task) => (
-                    <div key={task.id} role="button" tabIndex={0}
-                      draggable={canMove(task)}
-                      onDragStart={(e) => { setDragId(task.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', task.id); }}
-                      onDragEnd={() => { setDragId(null); setDragOver(null); }}
-                      onClick={() => setOpenTaskId(task.id)}
-                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenTaskId(task.id); } }}
-                      className={`task-card p-4 rounded-xl border-l-4 border-l-transparent hover:border-l-primary group cursor-pointer text-left ${dragId === task.id ? 'opacity-40' : ''}`}>
-                      <div className="flex items-start justify-between gap-2 mb-2">
-                        <PriorityBadge priority={task.priority} />
-                        {canMove(task) && <GripVertical className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 shrink-0" aria-hidden />}
-                      </div>
-                      <h5 className="font-bold text-sm mb-1 break-words">{task.title}</h5>
-                      {task.description && <p className="text-xs text-muted-foreground line-clamp-2 mb-2 break-words">{task.description}</p>}
-                      <LabelChips labels={task.labels} />
-                      <div className="flex items-center justify-between pt-3 mt-3 border-t border-border/50 text-[11px]">
-                        <span className={`flex items-center gap-1 font-bold ${isOverdue(task) ? 'text-destructive' : 'text-primary/70'}`}>
-                          <Calendar className="w-3 h-3" />{formatDue(task.due_date) || 'No due date'}
-                        </span>
-                        <span className="flex items-center gap-3 text-muted-foreground">
-                          {task.comment_count > 0 && <span className="flex items-center gap-1"><MessageSquare className="w-3 h-3" />{task.comment_count}</span>}
-                          <span className="font-semibold" title={task.assignee_email || 'Unassigned'}>{shortName(task.assignee_email)}</span>
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+      <div className="flex gap-4 overflow-x-auto pb-4 custom-scrollbar items-start">
+        {project.columns.map((col) => {
+          const list = columnTasks(col.id);
+          const isTarget = drop?.columnId === col.id;
+          const Indicator = ({ at }) => (isTarget && drop.index === at ? <div className="h-1 rounded-full bg-primary my-0.5" /> : null);
+          return (
+            <section key={col.id} aria-label={col.name}
+              onDragOver={(e) => { if (dragId) { e.preventDefault(); if (!isTarget || drop.index === undefined) setDrop({ columnId: col.id, index: list.length }); } }}
+              onDrop={(e) => { e.preventDefault(); commitDrop(); }}
+              className={`w-[280px] shrink-0 column-card rounded-3xl p-3 flex flex-col gap-2 transition-colors ${isTarget ? 'ring-2 ring-primary/40' : ''}`}>
+              <div className="flex items-center justify-between px-2 py-1">
+                <h4 className="font-bold text-sm flex items-center gap-2"><span className={`w-2.5 h-2.5 rounded-full ${CATEGORY_DOT[col.category]}`} />{col.name}</h4>
+                <span className="text-xs bg-secondary text-muted-foreground px-2 py-0.5 rounded-full font-bold">{list.length}</span>
               </div>
-            );
-          })}
-        </div>
-      )}
-
+              <div className="flex flex-col gap-2 min-h-[40px]">
+                {list.map((task, i) => (
+                  <div key={task.id} onDragOver={(e) => onCardDragOver(e, col.id, i)}>
+                    <Indicator at={i} />
+                    <TaskCard task={task} onOpen={setOpenTaskId} draggable={canMove(task)} dragging={dragId === task.id}
+                      onDragStart={(e) => { setDragId(task.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', task.id); }}
+                      onDragEnd={() => { setDragId(null); setDrop(null); }} />
+                  </div>
+                ))}
+                <Indicator at={list.length} />
+                {list.length === 0 && !isTarget && (
+                  <div className="p-5 text-center text-xs text-muted-foreground border-2 border-dashed border-border/50 rounded-2xl">
+                    {query.q || query.priority || query.assignee || query.label ? 'No matching tasks' : 'Nothing here yet'}
+                  </div>
+                )}
+              </div>
+              {isAdmin && (adding === col.id ? (
+                <form onSubmit={(e) => quickAdd(e, col.id)} className="space-y-2">
+                  <input autoFocus value={newTitle} onChange={(e) => setNewTitle(e.target.value)} maxLength={200}
+                    onKeyDown={(e) => e.key === 'Escape' && setAdding(null)} aria-label={`New task in ${col.name}`}
+                    placeholder="Task title, then Enter" className="w-full h-9 rounded-lg bg-background border border-border px-3 text-sm" />
+                  <div className="flex gap-2">
+                    <button className="h-8 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-bold">Add</button>
+                    <button type="button" onClick={() => setAdding(null)} className="h-8 px-3 rounded-lg text-xs font-semibold hover:bg-secondary">Cancel</button>
+                  </div>
+                </form>
+              ) : (
+                <button onClick={() => { setAdding(col.id); setNewTitle(''); }}
+                  className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-semibold text-muted-foreground hover:bg-secondary hover:text-foreground">
+                  <Plus className="w-3.5 h-3.5" /> Add task
+                </button>
+              ))}
+            </section>
+          );
+        })}
+      </div>
       {openTaskId && <TaskDrawer taskId={openTaskId} onClose={() => setOpenTaskId(null)} onChanged={load} />}
     </div>
   );

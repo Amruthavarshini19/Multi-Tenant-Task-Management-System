@@ -66,6 +66,9 @@ export async function removeMember({ orgId, actorId, userId }) {
         await client.query("UPDATE tasks SET assigned_to = NULL, updated_at = NOW() WHERE org_id = $1 AND assigned_to = $2",
             [orgId, userId]);
         await client.query("UPDATE users SET org_id = NULL WHERE id = $1 AND org_id = $2", [userId, orgId]);
+        await client.query(
+            "DELETE FROM project_members WHERE user_id = $1 AND project_id IN (SELECT id FROM projects WHERE org_id = $2)",
+            [userId, orgId]);
         await client.query("COMMIT");
     } catch (e) {
         await client.query("ROLLBACK").catch(() => {});

@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
 import { X, Pencil, Trash2, Send, Loader2, Calendar, User, MessageSquare } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { PriorityBadge, LabelChips, STATUSES, formatDue, isOverdue, shortName, apiError } from './taskUi';
+import { PriorityBadge, LabelChips, formatDue, isOverdue, shortName, apiError } from './taskUi';
 import TaskModal from './TaskModal';
 
 /** Side panel with a task's details and its comment thread. */
@@ -15,6 +15,7 @@ const TaskDrawer = ({ taskId, onClose, onChanged }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
+  const [columns, setColumns] = useState([]);
 
   const load = useCallback(async () => {
     try {
@@ -24,6 +25,7 @@ const TaskDrawer = ({ taskId, onClose, onChanged }) => {
       ]);
       setTask(t.data);
       setComments(c.data);
+      axios.get(`/api/projects/${t.data.project_id}`).then(({ data }) => setColumns(data.columns)).catch(() => {});
     } catch (err) {
       setError(apiError(err, 'Could not load this task'));
     }
@@ -40,9 +42,9 @@ const TaskDrawer = ({ taskId, onClose, onChanged }) => {
 
   const canMove = isAdmin || task?.assigned_to === user?.id;
 
-  const setStatus = async (status) => {
+  const setColumn = async (columnId) => {
     try {
-      const { data } = await axios.put(`/api/tasks/${taskId}`, { status });
+      const { data } = await axios.put(`/api/tasks/${taskId}/move`, { columnId });
       setTask((t) => ({ ...t, ...data }));
       onChanged?.();
     } catch (err) {
@@ -115,6 +117,7 @@ const TaskDrawer = ({ taskId, onClose, onChanged }) => {
                 <PriorityBadge priority={task.priority} />
                 <LabelChips labels={task.labels} />
               </div>
+              <p className="text-xs font-semibold" style={{ color: task.project_color }}>{task.project_name}</p>
               <h2 className="text-2xl font-bold leading-snug break-words">{task.title}</h2>
               {task.description
                 ? <p className="text-sm text-muted-foreground whitespace-pre-wrap break-words">{task.description}</p>
@@ -123,10 +126,11 @@ const TaskDrawer = ({ taskId, onClose, onChanged }) => {
 
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div className="space-y-1">
-                <p className="text-xs font-bold text-muted-foreground uppercase">Status</p>
-                <select disabled={!canMove} value={task.status} onChange={(e) => setStatus(e.target.value)}
+                <p className="text-xs font-bold text-muted-foreground uppercase">Column</p>
+                <select aria-label="Column" disabled={!canMove} value={task.column_id} onChange={(e) => setColumn(e.target.value)}
                   className="h-10 w-full bg-secondary/50 rounded-xl px-3 border-none text-sm font-semibold cursor-pointer disabled:cursor-not-allowed">
-                  {STATUSES.map((s) => <option key={s.value} value={s.value} className="bg-background text-foreground">{s.label}</option>)}
+                  {(columns.length ? columns : [{ id: task.column_id, name: task.column_name }]).map((c) =>
+                    <option key={c.id} value={c.id} className="bg-background text-foreground">{c.name}</option>)}
                 </select>
               </div>
               <div className="space-y-1">

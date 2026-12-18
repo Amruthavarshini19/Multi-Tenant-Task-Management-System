@@ -172,9 +172,9 @@ test("admins edit and delete tasks; members only move their own", async () => {
     await api().post("/api/tasks").set(member.auth).send({ title: "nope" }).expect(403);
     await api().delete(`/api/tasks/${t.id}`).set(member.auth).expect(403);
 
-    // Members only see their own tasks
-    assert.equal((await api().get("/api/tasks").set(other.auth)).body.length, 0);
-    await api().get(`/api/tasks/${t.id}`).set(other.auth).expect(404);
+    // Teammates can see tasks in open projects, but not change other people's
+    assert.equal((await api().get("/api/tasks").set(other.auth)).body.length, 1);
+    await api().get(`/api/tasks/${t.id}`).set(other.auth).expect(200);
 
     // Can't assign to someone outside the workspace
     const outsider = await signUpAdmin();
@@ -193,17 +193,18 @@ test("comments: assignee and admins can discuss a task", async () => {
     const c1 = await api().post(`/api/tasks/${t.id}/comments`).set(member.auth).send({ body: "On it" }).expect(201);
     await api().post(`/api/tasks/${t.id}/comments`).set(admin.auth).send({ body: "Thanks!" }).expect(201);
     await api().post(`/api/tasks/${t.id}/comments`).set(member.auth).send({ body: "  " }).expect(400);
-    await api().post(`/api/tasks/${t.id}/comments`).set(other.auth).send({ body: "hi" }).expect(404);
+    // Teammates can join the discussion on tasks they can see
+    await api().post(`/api/tasks/${t.id}/comments`).set(other.auth).send({ body: "I can help" }).expect(201);
 
     const list = await api().get(`/api/tasks/${t.id}/comments`).set(member.auth).expect(200);
-    assert.deepEqual(list.body.map((c) => c.body), ["On it", "Thanks!"]);
+    assert.deepEqual(list.body.map((c) => c.body), ["On it", "Thanks!", "I can help"]);
     assert.equal(list.body[0].author_email, member.email);
     const adminComment = list.body[1].id;
     await api().delete(`/api/tasks/${t.id}/comments/${adminComment}`).set(member.auth).expect(403);
     await api().delete(`/api/tasks/${t.id}/comments/${c1.body.id}`).set(member.auth).expect(204);
 
     const task = await api().get(`/api/tasks/${t.id}`).set(admin.auth).expect(200);
-    assert.equal(task.body.comment_count, 1);
+    assert.equal(task.body.comment_count, 2);
 });
 
 test("assignment emails go to the assignee, respecting their setting", async () => {
