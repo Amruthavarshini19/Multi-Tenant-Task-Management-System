@@ -13,3 +13,4 @@ yarn-error.log*
 
 # Local-only test logins
 LOCAL_TEST_ACCOUNTS.md
+dump.rdb
