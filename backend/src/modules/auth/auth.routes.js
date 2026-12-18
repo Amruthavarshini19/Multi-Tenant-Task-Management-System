@@ -1,48 +1,81 @@
 import { Router } from "express";
-import * as authController from "./auth.controller.js";
+import crypto from "crypto";
 import passport from "passport";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
+import * as authController from "./auth.controller.js";
 import { oauthCallback } from "./auth.service.js";
+import { createSession, refreshCookieOptions, REFRESH_COOKIE } from "./session.service.js";
+import { authLimiter, strictLimiter } from "../../middlewares/rateLimits.js";
 
 const authRouter = Router();
 
-authRouter.post("/register", authController.register);
-authRouter.post("/login", authController.login);
+authRouter.post("/register", strictLimiter, authController.register);
+authRouter.post("/login", authLimiter, authController.login);
+authRouter.post("/refresh", authController.refresh);
 authRouter.post("/logout", authController.logout);
-authRouter.post("/forgot-password", authController.forgotPassword);
-authRouter.post("/reset-password", authController.resetPassword);
-authRouter.post("/verify-email", authController.verifyEmail);
-authRouter.post("/resend-verification", authController.resendVerification);
+authRouter.post("/forgot-password", strictLimiter, authController.forgotPassword);
+authRouter.post("/reset-password", authLimiter, authController.resetPassword);
+authRouter.post("/verify-email", authLimiter, authController.verifyEmail);
+authRouter.post("/resend-verification", strictLimiter, authController.resendVerification);
 
-// OAuth Google setup (Brownie points)
-// OAuth Google setup
-passport.use(new GoogleStrategy({
-    clientID: process.env.GOOGLE_CLIENT_ID,
-    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-    callbackURL: process.env.GOOGLE_CALLBACK_URL,
-    passReqToCallback: true
-}, async (req, accessToken, refreshToken, profile, done) => {
-    try {
-        // Support linking to existing org via state, or auto-create if missing
-        const orgId = req.query.state || null;
-        const result = await oauthCallback({ provider: "google", profile, orgId });
-        return done(null, result);
-    } catch (err) {
-        return done(err);
-    }
-}));
+// ── Google sign-in ───────────────────────────────────────────────────────────
+const OAUTH_STATE_COOKIE = "tf_oauth_state";
+const googleConfigured = Boolean(
+    process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET &&
+    !process.env.GOOGLE_CLIENT_ID.startsWith("your-")
+);
+const frontendUrl = () => process.env.FRONTEND_URL || "http://localhost:5173";
 
-authRouter.get("/google", (req, res, next) => {
-    // Note: in a real app, `state` parameter would be safely signed/encrypted.
-    const state = req.query.orgId || "";
-    passport.authenticate("google", { scope: ["profile", "email"], state })(req, res, next);
+if (googleConfigured) {
+    passport.use(new GoogleStrategy({
+        clientID: process.env.GOOGLE_CLIENT_ID,
+        clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+        callbackURL: process.env.GOOGLE_CALLBACK_URL,
+    }, async (_accessToken, _refreshToken, profile, done) => {
+        try {
+            done(null, await oauthCallback({ provider: "google", profile }));
+        } catch (err) {
+            done(err);
+        }
+    }));
+}
+
+authRouter.get("/google", authLimiter, (req, res, next) => {
+    if (!googleConfigured) return res.redirect(`${frontendUrl()}/auth?error=google_unavailable`);
+    // CSRF protection: a random value in a short-lived cookie must come back in `state`
+    const state = crypto.randomBytes(24).toString("base64url");
+    res.cookie(OAUTH_STATE_COOKIE, state, {
+        ...refreshCookieOptions(), path: "/api/auth/google", maxAge: 10 * 60 * 1000,
+    });
+    passport.authenticate("google", { scope: ["profile", "email"], state, session: false })(req, res, next);
 });
 
-authRouter.get("/google/callback", passport.authenticate("google", { session: false }), (req, res) => {
-    const { accessToken, refreshToken, user } = req.user;
-    // Redirect to frontend with token — frontend will catch it and store in localStorage
-    const frontendUrl = process.env.FRONTEND_URL || "http://localhost:5173";
-    res.redirect(`${frontendUrl}/auth/callback?token=${accessToken}&refresh=${refreshToken}`);
+authRouter.get("/google/callback", authLimiter, (req, res, next) => {
+    const fail = (reason) => res.redirect(`${frontendUrl()}/auth?error=${reason}`);
+    if (!googleConfigured) return fail("google_unavailable");
+
+    const expected = req.cookies?.[OAUTH_STATE_COOKIE];
+    res.clearCookie(OAUTH_STATE_COOKIE, { path: "/api/auth/google" });
+    const got = String(req.query.state || "");
+    if (!expected || expected.length !== got.length ||
+        !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(got))) {
+        return fail("google_state");
+    }
+
+    passport.authenticate("google", { session: false }, async (err, result) => {
+        if (err || !result) {
+            if (err) console.error("Google sign-in failed:", err.message);
+            return fail(err?.status === 403 ? "google_unverified" : "google_failed");
+        }
+        try {
+            const session = await createSession(result.userId, { userAgent: req.get("user-agent"), ip: req.ip });
+            // No tokens in the URL: the frontend exchanges the cookie for an access token
+            res.cookie(REFRESH_COOKIE, session.refreshToken, refreshCookieOptions());
+            res.redirect(`${frontendUrl()}/auth/callback`);
+        } catch (e) {
+            next(e);
+        }
+    })(req, res, next);
 });
 
 export { authRouter };

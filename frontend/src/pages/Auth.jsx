@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { LayoutDashboard, Mail, Lock, Building2, Loader2, ArrowRight, KeyRound, CheckCircle2, MailCheck } from 'lucide-react';
 import { emailProblem } from '../utils/email';
 import ThemeToggle from '../components/ThemeToggle';
@@ -21,6 +21,15 @@ const Auth = () => {
   });
 
   const { login, register } = useAuth();
+  const [searchParams] = useSearchParams();
+  const GOOGLE_ERRORS = {
+    google_unavailable: 'Google sign-in is not set up on this server yet.',
+    google_state: 'Google sign-in expired or was interrupted. Please try again.',
+    google_unverified: 'Your Google account has no verified email address.',
+    google_failed: "Google sign-in didn't complete. Please try again.",
+  };
+  const urlError = GOOGLE_ERRORS[searchParams.get('error')] || '';
+  useEffect(() => { if (urlError) setError(urlError); }, [urlError]);
   const navigate = useNavigate();
 
   const isLogin = mode === 'login';

@@ -5,6 +5,8 @@ import { db } from "../../config/db.js";
 import bcrypt from "bcryptjs";
 import { assertDeliverableEmail, newVerificationToken, sendInviteEmail } from "../../utils/email.js";
 import { createAuditEntry } from "../audit/audit.service.js";
+import { asyncWrap } from "../../middlewares/errorHandler.js";
+import { revokeAllSessions } from "../auth/session.service.js";
 
 const userRouter = Router();
 userRouter.use(authenticate);
@@ -24,10 +26,10 @@ userRouter.get("/me", async (req, res, next) => {
 });
 
 // List users in org
-userRouter.get("/", async (req, res) => {
+userRouter.get("/", asyncWrap(async (req, res) => {
     const { rows } = await db.query("SELECT id, email, role, email_verified, created_at FROM users WHERE org_id = $1 ORDER BY created_at", [req.user.orgId]);
     res.json(rows);
-});
+}));
 
 // Admin ONLY: create new user (invite). The member must confirm their email
 // via the link we send before they can sign in.
@@ -87,11 +89,15 @@ userRouter.put("/password", async (req, res, next) => {
             if (!isValid) return res.status(401).json({ error: "Incorrect current password" });
         }
 
-        const hash = await bcrypt.hash(newPassword, 12);
-        
+        if (!newPassword || String(newPassword).length < 8)
+            return res.status(400).json({ error: "New password must be at least 8 characters" });
+        const hash = await bcrypt.hash(String(newPassword), 12);
+
         await db.query("UPDATE users SET password = $1 WHERE id = $2", [hash, req.user.userId]);
-        
-        res.json({ message: "Password updated successfully" });
+        // Sign out every other device; this one stays signed in
+        await revokeAllSessions(req.user.userId, "password change", { exceptSessionId: req.user.sid });
+
+        res.json({ message: "Password updated. Other devices have been signed out." });
     } catch (e) {
         next(e);
     }

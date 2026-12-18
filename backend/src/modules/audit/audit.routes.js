@@ -3,11 +3,12 @@ import { authenticate } from "../../middlewares/auth.js";
 import { tenantScope } from "../../middlewares/tenantScope.js";
 import { authorize } from "../../middlewares/rbac.js";
 import { db } from "../../config/db.js";
+import { asyncWrap } from "../../middlewares/errorHandler.js";
 
 const auditRouter = Router();
 auditRouter.use(authenticate, tenantScope, authorize("admin"));
 
-auditRouter.get("/", async (req, res) => {
+auditRouter.get("/", asyncWrap(async (req, res) => {
     const { rows } = await db.query(
         `SELECT a.*, u.email AS actor_email, u.role AS actor_role
          FROM audit_logs a
@@ -17,6 +18,6 @@ auditRouter.get("/", async (req, res) => {
         [req.tenantId]
     );
     res.json(rows);
-});
+}));
 
 export { auditRouter };

@@ -1,0 +1,19 @@
+import { app } from "./app.js";
+import { connectDB } from "./config/db.js";
+import { checkConfig } from "./config/checkConfig.js";
+
+checkConfig();
+await connectDB();
+
+const port = Number(process.env.PORT || 4000);
+const server = app.listen(port, () => console.log(`Server running on :${port}`));
+
+// Let in-flight requests finish when Docker stops the container
+const shutdown = (signal) => {
+    console.log(`${signal} received, shutting down`);
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(1), 10_000).unref();
+};
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("unhandledRejection", (err) => console.error("Unhandled rejection:", err));

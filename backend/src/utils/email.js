@@ -87,7 +87,9 @@ export async function assertDeliverableEmail(rawEmail) {
   if (problem) throw bad(problem);
 
   const domain = email.split("@")[1];
-  if (!(await domainAcceptsMail(domain)))
+  // Tests and offline development can skip the DNS lookup; production always checks
+  const skipDns = process.env.EMAIL_DNS_CHECK === "false" && process.env.NODE_ENV !== "production";
+  if (!skipDns && !(await domainAcceptsMail(domain)))
     throw bad(`The domain "${domain}" doesn't accept email. Please check the address`);
 
   return email;
@@ -102,24 +104,74 @@ export function newVerificationToken() {
 }
 
 // ── Mail sending ─────────────────────────────────────────────────────────────
-let transporter;
-function getTransporter() {
-  if (!process.env.MAIL_USER || !process.env.MAIL_PASS) {
-    throw Object.assign(new Error("Email service is not configured on the server"), { status: 503 });
-  }
-  transporter ??= nodemailer.createTransport({
+// MAIL_PROVIDER picks how mail goes out:
+//   sendgrid → SendGrid Web API (needs SENDGRID_API_KEY and a verified MAIL_FROM)
+//   gmail    → Gmail SMTP (needs MAIL_USER and a Gmail App Password in MAIL_PASS)
+//   log      → print to the server log instead of sending (local testing only)
+// Left unset, it uses SendGrid if a key is present, then Gmail, then log (never in production).
+export const sentMail = []; // last few "log" mails, used by automated tests
+
+function provider() {
+  const p = (process.env.MAIL_PROVIDER || "").toLowerCase();
+  if (p) return p;
+  if (process.env.SENDGRID_API_KEY) return "sendgrid";
+  if (process.env.MAIL_USER && process.env.MAIL_PASS) return "gmail";
+  return process.env.NODE_ENV === "production" ? "none" : "log";
+}
+
+function fromAddress() {
+  const email = process.env.MAIL_FROM || process.env.MAIL_USER;
+  const name = process.env.MAIL_FROM_NAME || "TaskFlow";
+  return { email, name };
+}
+
+let gmailTransport;
+async function sendViaGmail({ to, subject, html }) {
+  gmailTransport ??= nodemailer.createTransport({
     service: "gmail",
     auth: { user: process.env.MAIL_USER, pass: process.env.MAIL_PASS },
   });
-  return transporter;
+  const from = fromAddress();
+  await gmailTransport.sendMail({ from: `"${from.name}" <${from.email}>`, to, subject, html });
+}
+
+async function sendViaSendGrid({ to, subject, html }) {
+  const from = fromAddress();
+  if (!process.env.SENDGRID_API_KEY || !from.email)
+    throw Object.assign(new Error("SendGrid needs SENDGRID_API_KEY and MAIL_FROM"), { status: 503, expose: true });
+  const res = await fetch("https://api.sendgrid.com/v3/mail/send", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${process.env.SENDGRID_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      personalizations: [{ to: [{ email: to }] }],
+      from,
+      subject,
+      content: [{ type: "text/html", value: html }],
+      tracking_settings: { click_tracking: { enable: false } }, // keep verification links untouched
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`SendGrid ${res.status}: ${body.slice(0, 300)}`);
+  }
 }
 
 export async function sendMail({ to, subject, html }) {
+  const p = provider();
   try {
-    await getTransporter().sendMail({ from: `"TaskFlow" <${process.env.MAIL_USER}>`, to, subject, html });
+    if (p === "sendgrid") return await sendViaSendGrid({ to, subject, html });
+    if (p === "gmail") return await sendViaGmail({ to, subject, html });
+    if (p === "log") {
+      sentMail.push({ to, subject, html, at: new Date() });
+      if (sentMail.length > 50) sentMail.shift();
+      if (process.env.NODE_ENV !== "test") console.log(`[mail:log] to=${to} subject="${subject}"\n${html.match(/href="([^"]+)"/)?.[1] || ""}`);
+      return;
+    }
+    throw Object.assign(new Error("Email service is not configured on the server"), { status: 503 });
   } catch (e) {
     if (e.status) throw e;
-    console.error("Mail send failed:", e.message);
+    console.error(`Mail send failed (${p}):`, e.message);
     throw Object.assign(new Error("We couldn't send an email to that address. Please check it and try again."), { status: 502 });
   }
 }

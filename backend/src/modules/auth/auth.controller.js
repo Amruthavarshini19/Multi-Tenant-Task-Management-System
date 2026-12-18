@@ -1,5 +1,20 @@
 import * as authService from "./auth.service.js";
+import { refreshSession, refreshCookieOptions, REFRESH_COOKIE } from "./session.service.js";
 import { asyncWrap } from "../../middlewares/errorHandler.js";
+
+const meta = (req) => ({ userAgent: req.get("user-agent"), ip: req.ip });
+
+// The refresh token lives only in an httpOnly cookie that page scripts can't read.
+// The access token is returned in the body and kept in memory by the frontend.
+const sendSession = (res, { accessToken, refreshToken, user }, status = 200) => {
+    res.cookie(REFRESH_COOKIE, refreshToken, refreshCookieOptions());
+    res.status(status).json({ accessToken, user });
+};
+
+const clearRefreshCookie = (res) => {
+    const { maxAge, ...opts } = refreshCookieOptions();
+    res.clearCookie(REFRESH_COOKIE, opts);
+};
 
 export const register = asyncWrap(async (req, res) => {
     const result = await authService.register(req.body);
@@ -21,13 +36,26 @@ export const resendVerification = asyncWrap(async (req, res) => {
 });
 
 export const login = asyncWrap(async (req, res) => {
-    const tokens = await authService.login(req.body);
-    res.json(tokens);
+    const session = await authService.login(req.body, meta(req));
+    sendSession(res, session);
+});
+
+export const refresh = asyncWrap(async (req, res) => {
+    try {
+        const session = await refreshSession(req.cookies?.[REFRESH_COOKIE], meta(req));
+        sendSession(res, session);
+    } catch (e) {
+        if (e.status === 401) clearRefreshCookie(res);
+        throw e;
+    }
 });
 
 export const logout = asyncWrap(async (req, res) => {
-    const token = req.headers.authorization?.slice(7);
-    if (token) await authService.logout(token);
+    // Works with either the refresh cookie or a still-valid access token
+    const fromCookie = String(req.cookies?.[REFRESH_COOKIE] || "").split(".")[0];
+    const sessionId = /^[0-9a-f-]{36}$/i.test(fromCookie) ? fromCookie : req.user?.sid;
+    if (sessionId) await authService.logout(sessionId);
+    clearRefreshCookie(res);
     res.json({ message: "Logged out" });
 });
 
@@ -48,3 +76,5 @@ export const resetPassword = asyncWrap(async (req, res) => {
     await authService.resetPassword(email, token, newPassword);
     res.json({ message: "Password reset successfully. You can now log in." });
 });
+
+export { sendSession, meta };

@@ -29,6 +29,9 @@ services:
     environment:
       ALLOWED_ORIGIN: http://localhost:8080
       FRONTEND_URL: http://localhost:8080
+      # Plain http on localhost, so the session cookie can't require HTTPS
+      COOKIE_SECURE: "false"
+      TRUST_PROXY_HOPS: "1"
     depends_on:
       postgres:
         condition: service_healthy

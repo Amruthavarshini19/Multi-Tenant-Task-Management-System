@@ -1,5 +1,4 @@
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import { db } from "../../config/db.js";
 import { redis } from "../../config/redis.js";
@@ -7,6 +6,8 @@ import {
     assertDeliverableEmail, normalizeEmail, newVerificationToken, plausibilityProblem,
     sendVerificationEmail, sendPasswordResetEmail,
 } from "../../utils/email.js";
+import { createSession, revokeSession, revokeAllSessions } from "./session.service.js";
+import { loginFailures } from "../../middlewares/rateLimits.js";
 
 const httpError = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 
@@ -54,19 +55,25 @@ export async function register({ orgName, email, password }) {
     }
 }
 
-export async function login({ email, password }) {
+export async function login({ email, password }, meta) {
     email = normalizeEmail(email);
+    if (await loginFailures.isLocked(email))
+        throw httpError(429, "Too many failed sign-in attempts for this account. Please wait 15 minutes or reset your password.",
+            { code: "ACCOUNT_LOCKED" });
     const { rows: [user] } = await db.query(
         "SELECT * FROM users WHERE email=$1", [email]);
-    if (!user || !user.password || !password || !await bcrypt.compare(String(password), user.password))
+    if (!user || !user.password || !password || !await bcrypt.compare(String(password), user.password)) {
+        await loginFailures.record(email);
         throw httpError(401, "Invalid credentials");
+    }
+    await loginFailures.clear(email);
     // Accounts created before email checks existed may have fake addresses
     if (plausibilityProblem(user.email))
         throw httpError(403, "This account doesn't use a real email address, so it can't sign in. Please sign up again with a real email.");
     if (!user.email_verified)
         throw httpError(403, "Please verify your email address before signing in. Check your inbox for the link.",
             { code: "EMAIL_NOT_VERIFIED" });
-    return await issueTokens(user);
+    return await createSession(user.id, meta);
 }
 
 // ── Email verification ───────────────────────────────────────────────────────
@@ -99,10 +106,8 @@ export async function resendVerification(email) {
     await sendVerificationEmail(email, token);
 }
 
-export async function logout(token) {
-    const decoded = jwt.decode(token);
-    const ttl = decoded.exp - Math.floor(Date.now() / 1000);
-    if (ttl > 0) await redis.setEx(`bl:${token}`, ttl, "1");
+export async function logout(sessionId) {
+    await revokeSession(sessionId);
 }
 
 // ── Forgot Password ─────────────────────────────────────────────────────────
@@ -146,15 +151,19 @@ export async function resetPassword(email, token, newPassword) {
         "UPDATE users SET password = $1, reset_token = NULL, reset_token_expires = NULL, email_verified = TRUE WHERE id = $2",
         [hash, user.id]
     );
+    // A password reset signs the account out on every device
+    await revokeAllSessions(user.id, "password reset");
 }
 
-// OAuth callback — upsert user scoped to org via invite or auto-create org if new
-export async function oauthCallback({ provider, profile, orgId }) {
+// Google sign-in: signs in an existing account with the same (Google-verified)
+// email, or creates a new organization with this user as its admin.
+// Joining an existing organization is only possible through an invite.
+export async function oauthCallback({ provider, profile }) {
     const { rows: [existing] } = await db.query(
-        "SELECT * FROM users WHERE oauth_sub=$1 AND oauth_provider=$2",
+        "SELECT id FROM users WHERE oauth_sub=$1 AND oauth_provider=$2",
         [profile.id, provider]
     );
-    if (existing) return await issueTokens(existing);
+    if (existing) return { userId: existing.id };
 
     // Only accept an email that the provider itself has verified
     const emailObj = profile.emails?.[0];
@@ -162,51 +171,37 @@ export async function oauthCallback({ provider, profile, orgId }) {
         || profile._json?.email_verified === true;
     if (!emailObj?.value || !providerVerified)
         throw httpError(403, "Your Google account has no verified email address");
+    const email = normalizeEmail(emailObj.value);
+
+    // Existing password account with the same email: link Google to it
+    const { rows: [byEmail] } = await db.query("SELECT id FROM users WHERE email=$1", [email]);
+    if (byEmail) {
+        await db.query(
+            "UPDATE users SET oauth_provider=$1, oauth_sub=$2, email_verified=TRUE WHERE id=$3",
+            [provider, profile.id, byEmail.id]);
+        return { userId: byEmail.id };
+    }
 
     const client = await db.connect();
     try {
         await client.query("BEGIN");
-        
-        let targetOrgId = orgId;
-        
-        // If no org provided (new registration via Google), create a personal one
-        if (!targetOrgId) {
-            const orgName = `${profile.displayName || profile.name?.givenName || 'My'}'s Org`;
-            const { rows: [org] } = await client.query(
-                "INSERT INTO organizations(name, slug) VALUES($1,$2) RETURNING id",
-                [orgName, `${orgName.toLowerCase().replace(/\s+/g, "-")}-${Date.now()}`]
-            );
-            targetOrgId = org.id;
-        }
-
-        const email = normalizeEmail(emailObj.value);
-        
-        // Atomic Upsert: Link to existing account or create new one
+        const base = `${profile.displayName || profile.name?.givenName || email.split("@")[0]}'s Workspace`;
+        const suffix = crypto.randomBytes(3).toString("hex");
+        const { rows: [org] } = await client.query(
+            "INSERT INTO organizations(name, slug) VALUES($1,$2) RETURNING id",
+            [`${base} ${suffix}`, `${base.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${suffix}`]
+        );
         const { rows: [user] } = await client.query(
             `INSERT INTO users (org_id, email, role, oauth_provider, oauth_sub, email_verified)
-             VALUES ($1, $2, $3, $4, $5, TRUE)
-             ON CONFLICT (email) DO UPDATE SET
-                oauth_provider = EXCLUDED.oauth_provider,
-                oauth_sub = EXCLUDED.oauth_sub,
-                email_verified = TRUE
-             RETURNING id, org_id, email, role`,
-            [targetOrgId, email, orgId ? 'member' : 'admin', provider, profile.id]
+             VALUES ($1, $2, 'admin', $3, $4, TRUE) RETURNING id`,
+            [org.id, email, provider, profile.id]
         );
-
         await client.query("COMMIT");
-        return await issueTokens(user);
+        return { userId: user.id };
     } catch (e) {
         await client.query("ROLLBACK");
         throw e;
     } finally {
         client.release();
     }
-}
-
-async function issueTokens(user) {
-    const { rows: [org] } = await db.query("SELECT name FROM organizations WHERE id=$1", [user.org_id]);
-    const payload = { userId: user.id, orgId: user.org_id, orgName: org.name, role: user.role };
-    const accessToken = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: "15m" });
-    const refreshToken = jwt.sign(payload, process.env.JWT_REFRESH_SECRET, { expiresIn: "7d" });
-    return { accessToken, refreshToken, user: { id: user.id, role: user.role, email: user.email, orgId: user.org_id, orgName: org.name } };
 }

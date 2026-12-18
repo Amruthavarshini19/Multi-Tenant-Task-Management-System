@@ -3,6 +3,7 @@ import { createOrgsTable } from "../models/Organization.js";
 import { createUsersTable } from "../models/User.js";
 import { createTasksTable } from "../models/Task.js";
 import { createAuditTable } from "../models/AuditLog.js";
+import { createSessionsTable } from "../models/Session.js";
 
 const { Pool } = pg;
 
@@ -21,6 +22,7 @@ export async function connectDB() {
     await client.query(createUsersTable);
     await client.query(createTasksTable);
     await client.query(createAuditTable);
+    await client.query(createSessionsTable);
 
     // Migrations: add forgot-password columns if they don't exist yet
     await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_token TEXT`);
