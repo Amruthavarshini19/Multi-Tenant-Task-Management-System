@@ -2,7 +2,7 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
-import { LayoutDashboard, CheckSquare, History, User, LogOut, Settings, ChevronRight } from 'lucide-react';
+import { LayoutDashboard, CheckSquare, History, User, LogOut, Settings, ChevronRight, CreditCard } from 'lucide-react';
 
 const Sidebar = () => {
   const { user, logout } = useAuth();
@@ -13,6 +13,7 @@ const Sidebar = () => {
     ...(isAdmin ? [{ icon: CheckSquare, label: 'All Tasks', path: '/my-tasks' }] : [{ icon: CheckSquare, label: 'My Tasks', path: '/my-tasks' }]),
     { icon: User, label: 'Members', path: '/members' },
     ...(isAdmin ? [{ icon: History, label: 'Audit Logs', path: '/audit' }] : []),
+    { icon: CreditCard, label: 'Plan & Billing', path: '/billing' },
     { icon: Settings, label: 'Settings', path: '/settings' },
   ];
 

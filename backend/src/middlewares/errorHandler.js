@@ -29,10 +29,16 @@ export const errorHandler = (err, req, res, _next) => {
     if (err.type === "entity.parse.failed") [status, message] = [400, "Request body is not valid JSON"];
 
     if (status >= 500) {
-        console.error(`[${req.id}] ${req.method} ${req.originalUrl} →`, err);
-        captureError(err, { req });
-        // Never send internal details (SQL, stack traces, hostnames) to the browser
-        return res.status(status).json({ error: "Something went wrong. Please try again.", requestId: req.id });
+        // Errors the app raised on purpose (with a status and a user-facing message,
+        // e.g. "couldn't send an email") are shown. Anything unexpected is logged
+        // and replaced with a generic message: no SQL, stack traces or hostnames.
+        const intentional = err.expose !== undefined ? err.expose : Boolean(err.status || err.statusCode);
+        if (!intentional) {
+            console.error(`[${req.id}] ${req.method} ${req.originalUrl} →`, err);
+            captureError(err, { req });
+            return res.status(status).json({ error: "Something went wrong. Please try again.", requestId: req.id });
+        }
+        console.warn(`[${req.id}] ${req.method} ${req.originalUrl} → ${status} ${message}`);
     }
 
     res.status(status).json({

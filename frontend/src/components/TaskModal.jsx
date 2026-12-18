@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { X, Loader2, CheckCircle2, Type, Calendar, Tag, UserPlus, Flag, Hash, Pencil } from 'lucide-react';
-import { PRIORITIES, STATUSES, apiError, shortName } from './taskUi';
+import { PRIORITIES, STATUSES, apiError, shortName, PlanLimitNote } from './taskUi';
 
 const blank = () => ({ title: '', description: '', status: 'todo', priority: 'medium', labels: '', dueDate: '', assignedTo: '' });
 
@@ -20,6 +20,7 @@ const TaskModal = ({ isOpen, onClose, onTaskCreated, onSaved, task = null }) => 
   const editing = Boolean(task);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [limitHit, setLimitHit] = useState(false);
   const [members, setMembers] = useState([]);
   const [formData, setFormData] = useState(blank());
 
@@ -53,6 +54,7 @@ const TaskModal = ({ isOpen, onClose, onTaskCreated, onSaved, task = null }) => 
       onClose();
     } catch (err) {
       setError(apiError(err, editing ? 'Failed to save task' : 'Failed to create task'));
+      setLimitHit(err.response?.data?.code === 'PLAN_LIMIT');
     } finally {
       setLoading(false);
     }
@@ -123,7 +125,7 @@ const TaskModal = ({ isOpen, onClose, onTaskCreated, onSaved, task = null }) => 
               placeholder="bug, frontend, release (comma separated)" value={formData.labels} onChange={set('labels')} />
           </div>
 
-          {error && <div className="text-sm text-destructive font-medium bg-destructive/10 p-3 rounded-lg">{error}</div>}
+          {error && <div className="text-sm text-destructive font-medium bg-destructive/10 p-3 rounded-lg">{error}{limitHit && <PlanLimitNote />}</div>}
 
           <div className="pt-2 flex gap-3">
             <button type="button" onClick={onClose} className="flex-1 h-12 rounded-xl font-bold text-sm bg-secondary hover:bg-secondary/80 transition-colors">

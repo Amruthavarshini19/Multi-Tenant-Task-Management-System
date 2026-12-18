@@ -3,6 +3,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { LayoutDashboard, Mail, Lock, Building2, Loader2, ArrowRight, KeyRound, CheckCircle2, MailCheck } from 'lucide-react';
 import { emailProblem } from '../utils/email';
+import { Link } from 'react-router-dom';
+import { LegalFooter } from './Legal';
 import ThemeToggle from '../components/ThemeToggle';
 
 const Auth = () => {
@@ -322,6 +324,12 @@ const Auth = () => {
                 </>
               )}
             </button>
+            {!isLogin && (
+              <p className="text-xs text-muted-foreground text-center">
+                By creating a workspace you agree to our <Link to="/terms" className="underline">Terms</Link> and{' '}
+                <Link to="/privacy" className="underline">Privacy Policy</Link>.
+              </p>
+            )}
           </form>
 
           <div className="relative">
@@ -365,6 +373,7 @@ const Auth = () => {
             </p>
           </>
           )}
+          <LegalFooter className="justify-center pt-4" />
         </div>
       </div>
     </div>

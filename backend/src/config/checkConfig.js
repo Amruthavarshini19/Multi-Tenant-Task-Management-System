@@ -17,6 +17,13 @@ export function checkConfig() {
             console.warn("No email provider configured: sign-up, invites and password resets will fail");
     }
 
+    const rzpKeys = ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_PRO_PLAN_ID", "RAZORPAY_WEBHOOK_SECRET"];
+    const rzpSet = rzpKeys.filter((k) => process.env[k]);
+    if (rzpSet.length && rzpSet.length < rzpKeys.length)
+        problems.push(`Billing is half configured; also set ${rzpKeys.filter((k) => !process.env[k]).join(", ")}`);
+    if (process.env.NODE_ENV === "production" && process.env.RAZORPAY_KEY_ID?.startsWith("rzp_test_"))
+        console.warn("Razorpay is in TEST mode: no real payments will be taken");
+
     if (problems.length === 0) return;
     const msg = `Configuration problems:\n  - ${problems.join("\n  - ")}`;
     if (process.env.NODE_ENV === "production") {

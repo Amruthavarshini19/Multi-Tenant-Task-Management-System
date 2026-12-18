@@ -157,7 +157,33 @@ The production compose file includes a `backup` service that saves a compressed 
 
 ## Billing
 
-See the Billing section added with the billing feature: plans, Razorpay setup and webhooks.
+| Plan | Price | Limits |
+| :--- | :--- | :--- |
+| Free | ₹0 | 5 members (pending invitations count), 100 tasks |
+| Pro | ₹799 / month per workspace | Unlimited members and tasks |
+
+Limits live in `backend/src/modules/billing/plans.js`. Workspaces that drop back to Free keep all their data; they just can't add more members or tasks while over the limit.
+
+### How it works
+
+1. A workspace admin clicks **Upgrade to Pro** on the *Plan & Billing* page. The backend creates a Razorpay subscription and the browser opens Razorpay Checkout.
+2. After payment, the backend verifies Razorpay's signature (using the subscription ID stored on the server) and switches the workspace to Pro.
+3. Razorpay then sends webhooks for every renewal, failed payment, halt or cancellation. Each is signature-checked, stored once in `billing_events` (retries are ignored), and the workspace plan is updated from the latest subscription state.
+4. **Cancel** keeps Pro until the end of the paid month, then the workspace moves to Free. Deleting a workspace cancels its subscription immediately.
+
+### Setting up Razorpay
+
+1. In the [Razorpay Dashboard](https://dashboard.razorpay.com), switch to **Test mode** first.
+2. **Subscriptions → Plans → Create plan**: ₹799, billing every 1 month. Copy the plan ID (`plan_…`) into `RAZORPAY_PRO_PLAN_ID`.
+3. **Account & Settings → API Keys**: generate a key; put the key ID and secret in `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET`.
+4. **Account & Settings → Webhooks → Add new webhook**:
+   - URL: `https://<your-domain>/api/billing/webhook`
+   - Secret: any long random string; put the same value in `RAZORPAY_WEBHOOK_SECRET`
+   - Events: all `subscription.*` events (at least activated, charged, pending, halted, cancelled, completed, paused, resumed).
+5. Restart the backend and upgrade a test workspace using Razorpay's [test cards](https://razorpay.com/docs/payments/payments/test-card-details/).
+6. When everything works, repeat steps 2–4 in **Live mode** (live keys, live plan, live webhook) and update `.env`.
+
+Before Razorpay activates live payments it reviews your site. Fill in your business details in `frontend/src/config/site.js` (they appear on the Terms, Privacy, Cancellation & Refunds and Contact pages and are linked from the sign-in page and billing page), and have the policies reviewed for your business.
 
 ## Project structure
 

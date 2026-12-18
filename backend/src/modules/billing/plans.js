@@ -1,3 +1,58 @@
-// Placeholder until billing (group 4) defines plans; no limits yet.
-export async function assertCanAddMember(_orgId) {}
-export async function assertCanAddTask(_orgId) {}
+import { db } from "../../config/db.js";
+import { httpError } from "../../utils/http.js";
+
+// Prices are for display; the amount actually charged is set on the Razorpay plan.
+export const PLANS = {
+    free: { id: "free", name: "Free", priceInr: 0, limits: { members: 5, tasks: 100 } },
+    pro: { id: "pro", name: "Pro", priceInr: Number(process.env.PRO_PRICE_INR || 799), limits: { members: null, tasks: null } },
+};
+
+/**
+ * The plan a workspace is on right now. A cancelled Pro subscription stays Pro
+ * until the end of the period that was already paid for.
+ */
+export function effectivePlan(org) {
+    if (org.plan !== "pro") return "free";
+    const ended = org.current_period_end && new Date(org.current_period_end) < new Date();
+    if (org.subscription_status === "cancelled" && ended) return "free";
+    return "pro";
+}
+
+export async function getOrgBilling(orgId, client = db) {
+    const { rows: [org] } = await client.query(
+        `SELECT id, name, plan, rzp_subscription_id, subscription_status, current_period_end,
+                cancel_at_period_end, billing_admin_id, plan_updated_at
+         FROM organizations WHERE id = $1`, [orgId]);
+    if (!org) throw httpError(404, "Workspace not found");
+    return { ...org, effective_plan: effectivePlan(org) };
+}
+
+export async function getUsage(orgId) {
+    const { rows: [u] } = await db.query(
+        `SELECT
+            (SELECT count(*)::int FROM memberships WHERE org_id = $1) AS members,
+            (SELECT count(*)::int FROM invitations WHERE org_id = $1 AND accepted_at IS NULL
+                AND revoked_at IS NULL AND expires_at > NOW()) AS pending_invites,
+            (SELECT count(*)::int FROM tasks WHERE org_id = $1) AS tasks`, [orgId]);
+    return u;
+}
+
+const limitError = (what, max) => httpError(402,
+    `The Free plan allows up to ${max} ${what}. Upgrade to Pro for unlimited ${what}.`, "PLAN_LIMIT");
+
+/** Members and pending invitations both count toward the member limit. */
+export async function assertCanAddMember(orgId) {
+    const org = await getOrgBilling(orgId);
+    const max = PLANS[org.effective_plan].limits.members;
+    if (max === null) return;
+    const u = await getUsage(orgId);
+    if (u.members + u.pending_invites >= max) throw limitError("members", max);
+}
+
+export async function assertCanAddTask(orgId) {
+    const org = await getOrgBilling(orgId);
+    const max = PLANS[org.effective_plan].limits.tasks;
+    if (max === null) return;
+    const u = await getUsage(orgId);
+    if (u.tasks >= max) throw limitError("tasks", max);
+}

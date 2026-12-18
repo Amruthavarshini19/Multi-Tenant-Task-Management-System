@@ -1,5 +1,6 @@
 import React from 'react';
 import { Flag } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 export const PRIORITIES = [
   { value: 'urgent', label: 'Urgent', cls: 'bg-red-500/10 text-red-500 border-red-500/20' },
@@ -48,3 +49,7 @@ export const isOverdue = (task) => {
 export const shortName = (email) => (email ? email.split('@')[0] : 'Unassigned');
 
 export const apiError = (err, fallback = 'Something went wrong') => err?.response?.data?.error || fallback;
+
+export const PlanLimitNote = () => (
+  <Link to="/billing" className="block mt-1 underline font-semibold">See plans</Link>
+);

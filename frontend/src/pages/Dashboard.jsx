@@ -29,6 +29,11 @@ const Dashboard = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [billing, setBilling] = useState(null);
+
+  useEffect(() => {
+    axios.get('/api/billing').then(({ data }) => setBilling(data)).catch(() => {});
+  }, [refreshKey]);
 
   const fetchActivity = async () => {
     if (user?.role !== 'admin') return;
@@ -182,6 +187,20 @@ const Dashboard = () => {
                 )}
               </div>
 
+              {billing?.plan === 'free' && (
+                <div className="premium-gradient p-6 rounded-3xl text-white shadow-xl shadow-primary/20">
+                  <CheckSquare className="w-10 h-10 mb-4 opacity-80" />
+                  <h4 className="text-xl font-bold mb-2">You're on the Free plan</h4>
+                  <p className="text-white/80 text-sm mb-1">
+                    {billing.usage.members + billing.usage.pending_invites} of {billing.plans.free.limits.members} members ·{' '}
+                    {billing.usage.tasks} of {billing.plans.free.limits.tasks} tasks
+                  </p>
+                  <p className="text-white/80 text-sm mb-6">Pro removes the limits for ₹{billing.plans.pro.priceInr}/month.</p>
+                  <button onClick={() => navigate('/billing')} className="w-full py-3 bg-white text-primary rounded-xl font-bold text-sm hover:bg-white/90 active:scale-95 transition-all">
+                    {user?.role === 'admin' ? 'See plans' : 'View plan'}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>

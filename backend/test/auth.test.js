@@ -133,3 +133,19 @@ test("old-style tokens without a session are rejected", async () => {
     const { rows } = await db.query("SELECT count(*)::int AS n FROM sessions WHERE user_id=$1", [s.user.id]);
     assert.ok(rows[0].n >= 1);
 });
+
+test("intentional 5xx messages are shown; unexpected ones are hidden", async () => {
+    const { errorHandler } = await import("../src/middlewares/errorHandler.js");
+    const run = (err) => {
+        let out;
+        const res = { status(c) { out = { code: c }; return this; }, json(b) { out.body = b; } };
+        errorHandler(err, { id: "r1", method: "GET", originalUrl: "/x" }, res, () => {});
+        return out;
+    };
+    const intentional = run(Object.assign(new Error("We couldn't send an email"), { status: 502 }));
+    assert.equal(intentional.body.error, "We couldn't send an email");
+    const unexpected = run(new Error('relation "secret_table" does not exist'));
+    assert.equal(unexpected.code, 500);
+    assert.doesNotMatch(unexpected.body.error, /secret_table/);
+    assert.equal(unexpected.body.requestId, "r1");
+});

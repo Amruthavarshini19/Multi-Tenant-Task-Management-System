@@ -5,6 +5,7 @@ import Sidebar from '../components/Sidebar';
 import ThemeToggle from '../components/ThemeToggle';
 import { UserPlus, Mail, Shield, User, CheckCircle2, Clock, Trash2, RotateCw, X, Loader2, Send } from 'lucide-react';
 import { emailProblem } from '../utils/email';
+import { PlanLimitNote } from '../components/taskUi';
 import { apiError } from '../components/taskUi';
 
 const Members = () => {
@@ -17,6 +18,7 @@ const Members = () => {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busyId, setBusyId] = useState(null);
+  const [limitHit, setLimitHit] = useState(false);
 
   const fetchAll = useCallback(async () => {
     try {
@@ -46,6 +48,7 @@ const Members = () => {
       await fetchAll();
     } catch (err) {
       setError(apiError(err));
+      setLimitHit(err.response?.data?.code === 'PLAN_LIMIT');
     } finally {
       setBusyId(null);
     }
@@ -88,7 +91,7 @@ const Members = () => {
         </header>
 
         <div className="p-8 max-w-5xl mx-auto space-y-6">
-          {error && <div role="alert" className="text-sm text-destructive font-medium bg-destructive/10 p-3 rounded-lg">{error}</div>}
+          {error && <div role="alert" className="text-sm text-destructive font-medium bg-destructive/10 p-3 rounded-lg">{error}{limitHit && <PlanLimitNote />}</div>}
           {notice && <div role="status" className="text-sm text-green-600 font-medium bg-green-500/10 p-3 rounded-lg">{notice}</div>}
 
           <div className="glass-card rounded-3xl overflow-hidden border-border/50">
@@ -196,6 +199,7 @@ const InviteModal = ({ isOpen, onClose, onInviteSuccess }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [sentTo, setSentTo] = useState('');
+  const [limitHit, setLimitHit] = useState(false);
 
   if (!isOpen) return null;
 
@@ -213,6 +217,7 @@ const InviteModal = ({ isOpen, onClose, onInviteSuccess }) => {
       onInviteSuccess(formData.email.trim().toLowerCase());
     } catch (err) {
       setError(apiError(err, 'Failed to send the invitation'));
+      setLimitHit(err.response?.data?.code === 'PLAN_LIMIT');
     } finally {
       setLoading(false);
     }
@@ -254,7 +259,7 @@ const InviteModal = ({ isOpen, onClose, onInviteSuccess }) => {
                 <option value="admin">Admin - Full access to the workspace</option>
               </select>
             </div>
-            {error && <div className="text-sm text-destructive font-medium bg-destructive/10 p-3 rounded-lg">{error}</div>}
+            {error && <div className="text-sm text-destructive font-medium bg-destructive/10 p-3 rounded-lg">{error}{limitHit && <PlanLimitNote />}</div>}
             <div className="flex gap-3 pt-2">
               <button type="button" onClick={close} className="flex-1 h-12 rounded-xl font-bold text-sm bg-secondary hover:bg-secondary/80">Cancel</button>
               <button disabled={loading} className="flex-1 h-12 rounded-xl font-bold text-sm premium-gradient text-white flex items-center justify-center gap-2 hover:opacity-90 active:scale-95 transition-all">
