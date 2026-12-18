@@ -129,7 +129,13 @@ export async function forgotPassword(email) {
         [token, expires, user.id]
     );
 
-    await sendPasswordResetEmail(email, token);
+    try {
+        await sendPasswordResetEmail(email, token);
+    } catch (e) {
+        // Respond the same way as for unknown addresses (no account enumeration);
+        // the failure is in the server log for the admin to fix.
+        console.error(`Password reset email to an existing account could not be sent: ${e.message}`);
+    }
 }
 
 // ── Reset Password ───────────────────────────────────────────────────────────
