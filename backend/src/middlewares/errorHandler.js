@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { captureError } from "../utils/monitoring.js";
 
 // Gives every request an ID that appears in logs and in 5xx responses,
 // so a user's bug report can be matched to the server log line.
@@ -29,6 +30,7 @@ export const errorHandler = (err, req, res, _next) => {
 
     if (status >= 500) {
         console.error(`[${req.id}] ${req.method} ${req.originalUrl} →`, err);
+        captureError(err, { req });
         // Never send internal details (SQL, stack traces, hostnames) to the browser
         return res.status(status).json({ error: "Something went wrong. Please try again.", requestId: req.id });
     }

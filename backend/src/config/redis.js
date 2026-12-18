@@ -1,13 +1,23 @@
 import { createClient } from "redis";
 
 export const redis = createClient({
-    url: process.env.REDIS_URL
+    url: process.env.REDIS_URL,
+    socket: {
+        // Reconnect with back-off (max 5s) instead of giving up
+        reconnectStrategy: (retries) => Math.min(retries * 200, 5000),
+    },
 });
 
-redis.on("error", (err) => console.error("Redis Client Error", err));
+let lastErrorLog = 0;
+redis.on("error", (err) => {
+    // Avoid flooding the log while Redis is down
+    if (Date.now() - lastErrorLog > 10_000) {
+        console.error("Redis error:", err.message);
+        lastErrorLog = Date.now();
+    }
+});
+redis.on("ready", () => console.log("Connected to Redis"));
 
 await redis.connect().catch((e) => {
-    console.error("Redis connection error:", e);
+    console.error("Redis connection error:", e.message);
 });
-
-console.log("Connected to Redis");

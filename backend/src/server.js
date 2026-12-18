@@ -1,4 +1,6 @@
-import { app } from "./app.js";
+import { initMonitoring, captureError } from "./utils/monitoring.js";
+await initMonitoring();
+const { app } = await import("./app.js");
 import { connectDB } from "./config/db.js";
 import { checkConfig } from "./config/checkConfig.js";
 import { startDueReminderJob } from "./jobs/dueReminders.js";
@@ -18,4 +20,4 @@ const shutdown = (signal) => {
 };
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
-process.on("unhandledRejection", (err) => console.error("Unhandled rejection:", err));
+process.on("unhandledRejection", (err) => { console.error("Unhandled rejection:", err); captureError(err); });

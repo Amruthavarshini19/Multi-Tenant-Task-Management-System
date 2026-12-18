@@ -12,6 +12,8 @@ import { auditRouter } from "./modules/audit/audit.routes.js";
 import { inviteRouter } from "./modules/invites/invite.routes.js";
 import { errorHandler, requestId } from "./middlewares/errorHandler.js";
 import { apiLimiter } from "./middlewares/rateLimits.js";
+import { db } from "./config/db.js";
+import { redis } from "./config/redis.js";
 
 export const app = express();
 
@@ -23,8 +25,18 @@ app.disable("x-powered-by");
 app.use(requestId);
 app.use(helmet());
 if (process.env.NODE_ENV !== "test") {
+    // One line per request. JSON in production so log tools can search by field.
     morgan.token("id", (req) => req.id);
-    app.use(morgan(":id :remote-addr :method :url :status :response-time ms"));
+    morgan.token("user", (req) => req.user?.userId || "-");
+    morgan.token("org", (req) => req.user?.orgId || "-");
+    const json = (tokens, req, res) => JSON.stringify({
+        time: new Date().toISOString(), level: res.statusCode >= 500 ? "error" : "info", msg: "request",
+        requestId: tokens.id(req), method: req.method, path: tokens.url(req), status: Number(tokens.status(req, res)),
+        durationMs: Number(tokens["response-time"](req, res)), ip: req.ip, userId: tokens.user(req), orgId: tokens.org(req),
+    });
+    app.use(morgan(process.env.NODE_ENV === "production" ? json : ":id :remote-addr :method :url :status :response-time ms", {
+        skip: (req) => req.path.startsWith("/health"),
+    }));
 }
 app.use(cookieParser());
 app.use(passport.initialize());
@@ -44,7 +56,18 @@ app.use(cors({
 
 app.use(express.json({ limit: "100kb" }));
 
+// Liveness: the process is up
 app.get("/health", (_, res) => res.json({ status: "ok" }));
+// Readiness: the database and Redis answer (used by Docker's health check)
+app.get("/health/ready", async (_req, res) => {
+    const check = async (fn) => { try { await fn(); return "ok"; } catch { return "down"; } };
+    const [database, cache] = await Promise.all([
+        check(() => db.query("SELECT 1")),
+        check(() => redis.ping()),
+    ]);
+    const ok = database === "ok" && cache === "ok";
+    res.status(ok ? 200 : 503).json({ status: ok ? "ok" : "degraded", database, redis: cache });
+});
 
 app.use("/api", apiLimiter);
 app.use("/api/auth", authRouter);
