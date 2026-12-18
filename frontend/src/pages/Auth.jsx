@@ -108,25 +108,25 @@ const Auth = () => {
             <span className="text-2xl font-bold tracking-tight">TaskFlow</span>
           </div>
           <h1 className="text-5xl font-bold leading-tight mb-6">
-            Manage your organization <br /> with precision.
+            Plan, track and ship <br /> work as a team.
           </h1>
           <p className="text-white/80 text-lg max-w-md">
-            The multi-tenant power of Enterprise tools, <br /> simplified for your workflow.
+            Task management for startups and small companies. <br /> Free for teams of up to 5.
           </p>
         </div>
         
-        <div className="relative z-10 bg-white/10 p-6 rounded-2xl backdrop-blur-lg border border-white/20">
-          <p className="italic text-white/90">
-            "TaskFlow has completely transformed how our design and engineering teams collaborate across multiple departments."
-          </p>
-          <div className="mt-4 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-white/20" />
-            <div>
-              <p className="font-semibold">Sarah Jenkins</p>
-              <p className="text-sm text-white/60">Product Director, TechCorp</p>
-            </div>
-          </div>
-        </div>
+        <ul className="relative z-10 space-y-3 text-white/90">
+          {[
+            'Projects with boards and lists your team actually shares',
+            'Invite teammates, set roles, see who changed what',
+            'Reminders before work is due, so nothing slips',
+          ].map((t) => (
+            <li key={t} className="flex items-start gap-3">
+              <CheckCircle2 className="w-5 h-5 mt-0.5 shrink-0" />
+              <span>{t}</span>
+            </li>
+          ))}
+        </ul>
 
         {/* Decorative elements */}
         <div className="absolute -bottom-20 -right-20 w-80 h-80 bg-white/10 rounded-full blur-3xl" />
@@ -233,7 +233,7 @@ const Auth = () => {
               <p className="text-muted-foreground mt-2">
                 {isLogin 
                   ? 'Enter your credentials to access your workspace' 
-                  : 'Start your 14-day free trial. No credit card required.'}
+                  : 'Free for up to 5 members. No credit card needed.'}
               </p>
             </div>
 

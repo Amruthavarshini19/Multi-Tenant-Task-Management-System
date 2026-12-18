@@ -110,7 +110,7 @@ const Settings = () => {
       <main className="flex-1 overflow-y-auto w-full">
         <header className="h-16 border-b border-border shadow-sm shadow-foreground/5 px-8 flex items-center justify-between sticky top-0 bg-surface/95 backdrop-blur-xl z-20">
           <div className="flex items-center gap-4">
-            <h2 className="text-xl font-bold tracking-tight">Configuration Profile</h2>
+            <h2 className="text-xl font-bold tracking-tight">Settings</h2>
           </div>
           <div className="flex items-center gap-4">
             <ThemeToggle />
@@ -121,7 +121,7 @@ const Settings = () => {
           
           {/* Profile Settings */}
           <section className="bg-card border border-border shadow-sm rounded-3xl p-8">
-            <SectionHeader icon={User} title="Profile Settings" description="Manage your basic account details." />
+            <SectionHeader icon={User} title="Profile" description="Your account in this workspace." />
             <div className="space-y-4 max-w-md">
               <div>
                 <label className="text-sm font-bold text-muted-foreground">Email Address</label>
@@ -130,7 +130,7 @@ const Settings = () => {
                 </div>
               </div>
               <div>
-                <label className="text-sm font-bold text-muted-foreground">Assigned Role</label>
+                <label className="text-sm font-bold text-muted-foreground">Role</label>
                 <div className="w-full h-12 bg-secondary/50 rounded-xl px-4 flex items-center text-sm font-bold uppercase tracking-wider text-primary mt-1">
                   {user?.role}
                 </div>
@@ -140,11 +140,11 @@ const Settings = () => {
 
           {/* Appearance */}
           <section className="bg-card border border-border shadow-sm rounded-3xl p-8">
-            <SectionHeader icon={Moon} title="Appearance Settings" description="Customize how the dashboard looks on your device." />
+            <SectionHeader icon={Moon} title="Appearance" description="How TaskFlow looks on this device." />
             <div className="flex items-center justify-between p-4 bg-muted/50 border border-border rounded-2xl">
               <div>
-                <p className="font-bold text-sm">Color Mode Focus</p>
-                <p className="text-xs text-muted-foreground">Toggle between Light and Dark application themes.</p>
+                <p className="font-bold text-sm">Theme</p>
+                <p className="text-xs text-muted-foreground">Switch between light and dark.</p>
               </div>
               <ThemeToggle />
             </div>
@@ -225,7 +225,7 @@ const Settings = () => {
               </section>
 
               <section className="bg-card border border-border shadow-sm rounded-3xl p-8">
-                <SectionHeader icon={Users} title="Team Management Gateway" description="Navigate to the isolated directory to invite or modify roles." />
+                <SectionHeader icon={Users} title="Members" description="Invite people and change roles." />
                 <Link to="/members" className="inline-flex h-12 items-center justify-center px-6 rounded-xl bg-secondary hover:bg-secondary/80 font-bold text-sm transition-colors border border-border border-b-2 active:translate-y-[1px] active:border-b">
                   Open Members Directory
                 </Link>
@@ -234,7 +234,7 @@ const Settings = () => {
               {/* Danger Zone */}
               <section className="border-2 border-destructive/20 bg-destructive/5 rounded-3xl p-8 relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-64 h-64 bg-destructive/10 rounded-full blur-3xl -mr-32 -mt-32" />
-                <SectionHeader icon={AlertTriangle} title="Danger Zone" description="Irreversible organizational modifications." />
+                <SectionHeader icon={AlertTriangle} title="Delete workspace" description="This cannot be undone." />
                 <p className="text-sm font-medium text-destructive mb-4">
                   Deleting <strong>{user?.orgName}</strong> permanently removes all of its tasks, comments, invitations and history for every member.
                 </p>

@@ -25,7 +25,7 @@ const Sidebar = () => {
         </div>
         <div>
           <h1 className="font-bold text-lg leading-tight uppercase tracking-wider italic">TaskFlow</h1>
-          <p className="text-[10px] text-muted-foreground uppercase font-semibold tracking-widest bg-secondary/50 px-1 rounded">SaaS Enterprise</p>
+          <p className="text-[10px] text-muted-foreground uppercase font-semibold tracking-widest bg-secondary/50 px-1 rounded">Task management</p>
         </div>
       </div>
 
