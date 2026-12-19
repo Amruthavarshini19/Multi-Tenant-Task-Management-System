@@ -16,7 +16,9 @@ import ResetPassword from './pages/ResetPassword';
 import VerifyEmail from './pages/VerifyEmail';
 import AcceptInvite from './pages/AcceptInvite';
 import Billing from './pages/Billing';
-import { Terms, Privacy, Refunds, Contact } from './pages/Legal';
+import { Terms, Privacy, Refunds, Contact, Shipping, About } from './pages/Legal';
+import Home from './pages/Home';
+import Pricing from './pages/Pricing';
 
 const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
@@ -38,6 +40,10 @@ const AppRoutes = () => {
       <Route path="/privacy" element={<Privacy />} />
       <Route path="/refunds" element={<Refunds />} />
       <Route path="/contact" element={<Contact />} />
+      <Route path="/shipping" element={<Shipping />} />
+      <Route path="/about" element={<About />} />
+      <Route path="/pricing" element={<Pricing />} />
+      <Route path="/" element={<Home />} />
       <Route path="/billing" element={<ProtectedRoute><Billing /></ProtectedRoute>} />
       <Route path="/my-work" element={<ProtectedRoute><MyWork /></ProtectedRoute>} />
       <Route path="/projects/:id" element={<ProtectedRoute><Project /></ProtectedRoute>} />

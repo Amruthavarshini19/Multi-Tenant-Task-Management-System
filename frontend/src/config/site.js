@@ -10,3 +10,18 @@ export const SITE = {
   jurisdiction: 'Chennai, India',
   policiesUpdated: '19 December 2026',
 };
+
+// Shown on the public home and pricing pages. Keep in line with
+// backend/src/modules/billing/plans.js.
+export const PUBLIC_PLANS = [
+  {
+    id: 'free', name: 'Free', price: '₹0', period: 'forever',
+    blurb: 'For small teams getting started.',
+    features: ['Up to 5 members', 'Up to 100 tasks', '50 MB of file storage', 'Projects, boards, list view and My work', 'Comments, @mentions, checklists and live updates', 'Private projects for chosen members'],
+  },
+  {
+    id: 'pro', name: 'Pro', price: '₹799', period: 'per workspace / month',
+    blurb: 'For teams that need room to grow.',
+    features: ['Unlimited members', 'Unlimited tasks', '500 MB of file storage', 'Everything in Free'],
+  },
+];

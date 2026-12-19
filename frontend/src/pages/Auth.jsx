@@ -8,7 +8,7 @@ import { LegalFooter } from './Legal';
 import ThemeToggle from '../components/ThemeToggle';
 
 const Auth = () => {
-  const [mode, setMode] = useState('login'); // 'login' | 'register' | 'forgot'
+  const [mode, setMode] = useState(() => (new URLSearchParams(window.location.search).get('mode') === 'signup' ? 'register' : 'login')); // 'login' | 'register' | 'forgot'
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [forgotSuccess, setForgotSuccess] = useState(false);
