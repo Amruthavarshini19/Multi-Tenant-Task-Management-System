@@ -60,6 +60,26 @@
   }
 }
 
+/* Public pages: header and footer get a faint brand tint so they stand apart from the page */
+@utility site-header {
+  background:
+    linear-gradient(90deg,
+      color-mix(in srgb, var(--color-primary), transparent 90%) 0%,
+      color-mix(in srgb, var(--color-primary), transparent 96%) 50%,
+      color-mix(in srgb, hsl(280 80% 60%), transparent 91%) 100%),
+    var(--color-background);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-primary), transparent 82%);
+}
+
+@utility site-footer {
+  background:
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--color-primary), transparent 97%) 0%,
+      color-mix(in srgb, var(--color-primary), transparent 90%) 100%),
+    var(--color-background);
+  border-top: 1px solid color-mix(in srgb, var(--color-primary), transparent 82%);
+}
+
 /* Public pages: a soft brand glow that brightens and lifts on hover */
 @utility glow-card {
   position: relative;

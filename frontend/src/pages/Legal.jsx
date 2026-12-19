@@ -6,11 +6,13 @@ import { SITE } from '../config/site';
 
 const Shell = ({ title, children, dated = true }) => (
   <div className="min-h-screen bg-background">
-    <header className="h-16 border-b border-border px-6 flex items-center justify-between max-w-4xl mx-auto">
-      <Link to="/" className="flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="w-4 h-4" /> {SITE.productName}
-      </Link>
-      <ThemeToggle />
+    <header className="site-header">
+      <div className="h-16 px-6 flex items-center justify-between max-w-4xl mx-auto">
+        <Link to="/" className="flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="w-4 h-4" /> {SITE.productName}
+        </Link>
+        <ThemeToggle />
+      </div>
     </header>
     <main className="max-w-3xl mx-auto px-6 py-12">
       <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
@@ -18,11 +20,13 @@ const Shell = ({ title, children, dated = true }) => (
       <div className="mt-8 space-y-6 text-[15px] leading-relaxed [&_h2]:text-xl [&_h2]:font-bold [&_h2]:mt-10 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:space-y-1">
         {children}
       </div>
-      <div className="mt-16 flex flex-wrap items-center justify-between gap-4">
+    </main>
+    <footer className="site-footer mt-16">
+      <div className="max-w-3xl mx-auto px-6 py-8 flex flex-wrap items-center justify-between gap-4">
         <LegalFooter />
         <p className="text-xs text-muted-foreground">© {new Date().getFullYear()} {SITE.productName} · Owned by <span className="font-semibold text-foreground">{SITE.ownerName}</span></p>
       </div>
-    </main>
+    </footer>
   </div>
 );
 

@@ -16,7 +16,7 @@ const FEATURES = [
 ];
 
 export const PublicHeader = () => (
-  <header className="border-b border-border">
+  <header className="site-header">
     <div className="max-w-6xl mx-auto h-16 px-6 flex items-center justify-between">
       <Link to="/" className="flex items-center gap-2 font-bold text-lg">
         <span className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center"><CheckSquare className="w-5 h-5 text-white" /></span>
@@ -33,7 +33,7 @@ export const PublicHeader = () => (
 );
 
 export const PublicFooter = () => (
-  <footer className="border-t border-border mt-20">
+  <footer className="site-footer mt-20">
     <div className="max-w-6xl mx-auto px-6 py-10 flex flex-wrap items-center justify-between gap-4">
       <LegalFooter />
       <p className="text-xs text-muted-foreground">© {new Date().getFullYear()} {SITE.productName} · Owned by <span className="font-semibold text-foreground">{SITE.ownerName}</span></p>
