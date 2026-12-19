@@ -28,6 +28,8 @@ app.disable("x-powered-by");
 
 app.use(requestId);
 app.use(helmet());
+// Query strings on sign-in routes carry one-time codes and tokens; never log them
+const logPath = (req) => (req.originalUrl.startsWith("/api/auth") ? req.originalUrl.split("?")[0] : req.originalUrl);
 if (process.env.NODE_ENV !== "test") {
     // One line per request. JSON in production so log tools can search by field.
     morgan.token("id", (req) => req.id);
@@ -35,10 +37,10 @@ if (process.env.NODE_ENV !== "test") {
     morgan.token("org", (req) => req.user?.orgId || "-");
     const json = (tokens, req, res) => JSON.stringify({
         time: new Date().toISOString(), level: res.statusCode >= 500 ? "error" : "info", msg: "request",
-        requestId: tokens.id(req), method: req.method, path: tokens.url(req), status: Number(tokens.status(req, res)),
+        requestId: tokens.id(req), method: req.method, path: logPath(req), status: Number(tokens.status(req, res)),
         durationMs: Number(tokens["response-time"](req, res)), ip: req.ip, fwd: process.env.LOG_FORWARDED_CHAIN === "on" ? req.headers["x-forwarded-for"] : undefined, userId: tokens.user(req), orgId: tokens.org(req),
     });
-    app.use(morgan(process.env.NODE_ENV === "production" ? json : ":id :remote-addr :method :url :status :response-time ms", {
+    app.use(morgan(process.env.NODE_ENV === "production" ? json : (tokens, req, res) => `${tokens.id(req)} ${req.ip} ${req.method} ${logPath(req)} ${tokens.status(req, res)} ${tokens["response-time"](req, res)} ms`, {
         skip: (req) => req.path.startsWith("/health") || req.originalUrl.startsWith("/api/events"),
     }));
 }
