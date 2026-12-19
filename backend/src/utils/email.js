@@ -105,6 +105,8 @@ export function newVerificationToken() {
 
 // ── Mail sending ─────────────────────────────────────────────────────────────
 // MAIL_PROVIDER picks how mail goes out:
+//   brevo    → Brevo HTTP API (needs BREVO_API_KEY and a sender MAIL_FROM verified in Brevo).
+//              Works on hosts that block SMTP ports, like Render's free plan.
 //   sendgrid → SendGrid Web API (needs SENDGRID_API_KEY and a verified MAIL_FROM)
 //   gmail    → Gmail SMTP (needs MAIL_USER and a Gmail App Password in MAIL_PASS)
 //   log      → print to the server log instead of sending (local testing only)
@@ -114,6 +116,7 @@ export const sentMail = []; // last few "log" mails, used by automated tests
 function provider() {
   const p = (process.env.MAIL_PROVIDER || "").toLowerCase();
   if (p) return p;
+  if (process.env.BREVO_API_KEY) return "brevo";
   if (process.env.SENDGRID_API_KEY) return "sendgrid";
   if (process.env.MAIL_USER && process.env.MAIL_PASS) return "gmail";
   return process.env.NODE_ENV === "production" ? "none" : "log";
@@ -157,9 +160,26 @@ async function sendViaSendGrid({ to, subject, html }) {
   }
 }
 
+async function sendViaBrevo({ to, subject, html }) {
+  const from = fromAddress();
+  if (!process.env.BREVO_API_KEY || !from.email)
+    throw Object.assign(new Error("Brevo needs BREVO_API_KEY and MAIL_FROM"), { status: 503, expose: true });
+  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: { "api-key": process.env.BREVO_API_KEY, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ sender: from, to: [{ email: to }], subject, htmlContent: html }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Brevo ${res.status}: ${body.slice(0, 300)}`);
+  }
+}
+
 export async function sendMail({ to, subject, html }) {
   const p = provider();
   try {
+    if (p === "brevo") return await sendViaBrevo({ to, subject, html });
     if (p === "sendgrid") return await sendViaSendGrid({ to, subject, html });
     if (p === "gmail") return await sendViaGmail({ to, subject, html });
     if (p === "log") {

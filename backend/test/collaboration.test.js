@@ -71,7 +71,7 @@ test("attachments: upload, safe download, delete permissions, size limit", async
 test("Free plan storage limit", async () => {
     const { admin, task } = await team();
     await db.query(`INSERT INTO task_attachments (task_id, org_id, filename, content_type, size_bytes, data)
-        VALUES ($1, $2, 'filler', 'application/octet-stream', $3, '\\x00')`, [task.id, admin.user.orgId, 100 * 1024 * 1024 - 10]);
+        VALUES ($1, $2, 'filler', 'application/octet-stream', $3, '\\x00')`, [task.id, admin.user.orgId, 50 * 1024 * 1024 - 10]);
     const res = await api().post(`/api/tasks/${task.id}/attachments`).set(admin.auth).attach("file", Buffer.alloc(100), "a.bin");
     assert.equal(res.status, 402);
     assert.equal(res.body.code, "PLAN_LIMIT");

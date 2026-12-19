@@ -3,8 +3,8 @@ import { httpError } from "../../utils/http.js";
 
 // Prices are for display; the amount actually charged is set on the Razorpay plan.
 export const PLANS = {
-    free: { id: "free", name: "Free", priceInr: 0, limits: { members: 5, tasks: 100, storageMb: 100 } },
-    pro: { id: "pro", name: "Pro", priceInr: Number(process.env.PRO_PRICE_INR || 799), limits: { members: null, tasks: null, storageMb: 5120 } },
+    free: { id: "free", name: "Free", priceInr: 0, limits: { members: 5, tasks: 100, storageMb: Number(process.env.FREE_STORAGE_MB || 50) } },
+    pro: { id: "pro", name: "Pro", priceInr: Number(process.env.PRO_PRICE_INR || 799), limits: { members: null, tasks: null, storageMb: Number(process.env.PRO_STORAGE_MB || 500) } },
 };
 
 /**
@@ -66,7 +66,7 @@ export async function assertCanStore(orgId, bytes) {
     if (u.storage_bytes + bytes > maxMb * 1024 * 1024) {
         const msg = org.effective_plan === "free"
             ? `The Free plan includes ${maxMb} MB of file storage. Delete some files or upgrade to Pro.`
-            : `This workspace has used its ${Math.round(maxMb / 1024)} GB of file storage.`;
+            : `This workspace has used its ${maxMb >= 1024 ? `${Math.round(maxMb / 1024)} GB` : `${maxMb} MB`} of file storage.`;
         throw httpError(402, msg, "PLAN_LIMIT");
     }
 }

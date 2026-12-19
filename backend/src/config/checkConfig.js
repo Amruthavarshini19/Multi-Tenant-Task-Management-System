@@ -10,10 +10,12 @@ export function checkConfig() {
 
     const mail = (process.env.MAIL_PROVIDER || "").toLowerCase();
     if (process.env.NODE_ENV === "production") {
-        if (mail === "log") problems.push("MAIL_PROVIDER=log only prints emails; use sendgrid or gmail in production");
+        if (mail === "log") problems.push("MAIL_PROVIDER=log only prints emails; use brevo, sendgrid or gmail in production");
+        if ((mail === "brevo" || (!mail && process.env.BREVO_API_KEY)) && !(process.env.BREVO_API_KEY && process.env.MAIL_FROM))
+            problems.push("Brevo needs BREVO_API_KEY and MAIL_FROM (a sender verified in Brevo)");
         if ((mail === "sendgrid" || (!mail && process.env.SENDGRID_API_KEY)) && !process.env.MAIL_FROM)
             problems.push("MAIL_FROM must be set to a sender address verified in SendGrid");
-        if (!mail && !process.env.SENDGRID_API_KEY && !(process.env.MAIL_USER && process.env.MAIL_PASS))
+        if (!mail && !process.env.BREVO_API_KEY && !process.env.SENDGRID_API_KEY && !(process.env.MAIL_USER && process.env.MAIL_PASS))
             console.warn("No email provider configured: sign-up, invites and password resets will fail");
     }
 

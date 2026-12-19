@@ -40,7 +40,7 @@ Needs [Docker Desktop](https://www.docker.com/products/docker-desktop/).
    ```
 3. Open **http://localhost:8080**. Stop it with `stop-local.bat` or `docker compose -f docker-compose.local.yml down`.
 
-> `docker-compose.yml` is the **production** setup (HTTPS with Let's Encrypt). Use `docker-compose.local.yml` on your own computer.
+> Docker is for running TaskFlow on your own computer. Production runs on Render, Vercel and Neon (see [Deploying](#deploying-to-production)).
 
 ### Option 2: Node directly (for development)
 
@@ -69,30 +69,32 @@ All settings live in `.env` (never commit it). `.env.example` lists every option
 | Variable | Required | What it does |
 | :--- | :--- | :--- |
 | `DATABASE_URL` | yes | Postgres connection string |
-| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Docker | Used by the Postgres and backup containers |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Docker | Used by the local Postgres container |
 | `REDIS_URL` | yes | Redis connection string |
 | `JWT_SECRET` | yes | Long random value. Generate with `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`. The server refuses to start in production with a placeholder. |
-| `FRONTEND_URL` | yes | Public URL of the site, used in email links (e.g. `https://amrut-tasks.duckdns.org`) |
-| `ALLOWED_ORIGIN` | yes | Same as `FRONTEND_URL` (comma-separate several) |
+| `FRONTEND_URL` | yes | Public URL of the site, used in email links (e.g. `https://taskflow-xyz.vercel.app`) |
+| `ALLOWED_ORIGIN` | no | Extra origins allowed to call the API directly (comma-separated) |
 | `NODE_ENV` | yes | `production` on the server |
 | `COOKIE_SECURE` | no | Defaults to `true` in production. Set `false` only for plain-http local testing. |
-| `TRUST_PROXY_HOPS` | no | Number of proxies in front of the backend (nginx = `1`, the default) |
-| `MAIL_PROVIDER` | yes | `sendgrid`, `gmail` or `log` (log = print only, local testing) |
-| `MAIL_FROM`, `MAIL_FROM_NAME` | SendGrid | Sender address (must be verified in SendGrid) and display name |
+| `TRUST_PROXY_HOPS` | no | Number of proxies in front of the backend (local nginx = `1`, the default; Vercel → Render = `2`) |
+| `MAIL_PROVIDER` | yes | `brevo`, `sendgrid`, `gmail` or `log` (log = print only, local testing) |
+| `BREVO_API_KEY` | Brevo | Brevo API key (SMTP & API → API Keys) |
+| `MAIL_FROM`, `MAIL_FROM_NAME` | Brevo/SendGrid | Sender address (verified with the provider) and display name |
 | `SENDGRID_API_KEY` | SendGrid | API key with "Mail Send" permission |
-| `MAIL_USER`, `MAIL_PASS` | Gmail | Gmail address and an [App Password](https://support.google.com/accounts/answer/185833) |
+| `MAIL_USER`, `MAIL_PASS` | Gmail | Gmail address and an [App Password](https://support.google.com/accounts/answer/185833). Needs outgoing SMTP ports, which Render's free plan blocks. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` | no | Google sign-in. Leave the placeholders to hide it. Callback: `https://<your-domain>/api/auth/google/callback` |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PRO_PLAN_ID` | billing | See [Billing](#billing) |
+| `FREE_STORAGE_MB`, `PRO_STORAGE_MB` | no | File storage per workspace (defaults 50 and 500). Files are stored in Postgres, so keep these within the database's size. |
 | `SENTRY_DSN` | no | Backend error monitoring (see [Monitoring](#monitoring)) |
 
-### Setting up SendGrid
+### Setting up email (Brevo)
 
-1. Create a [SendGrid](https://sendgrid.com) account.
-2. **Settings → Sender Authentication**: authenticate your domain (best deliverability) or at least verify a single sender address.
-3. **Settings → API Keys → Create API Key** with *Restricted Access → Mail Send: Full Access*.
-4. In `.env`: `MAIL_PROVIDER=sendgrid`, `SENDGRID_API_KEY=<key>`, `MAIL_FROM=<the verified address>`.
+1. Create a free [Brevo](https://www.brevo.com) account (300 emails a day).
+2. **Senders, Domains & Dedicated IPs → Senders → Add a sender** and confirm the address from the email Brevo sends. Authenticating a domain you own gives the best delivery.
+3. **SMTP & API → API Keys → Generate a new API key**.
+4. Set `MAIL_PROVIDER=brevo`, `BREVO_API_KEY=<key>`, `MAIL_FROM=<the verified sender>`.
 
-Click tracking is turned off for TaskFlow's emails so verification and invitation links aren't rewritten.
+SendGrid (`MAIL_PROVIDER=sendgrid`) and Gmail SMTP (`MAIL_PROVIDER=gmail`) also work; Gmail is handy locally.
 
 ## Tests and CI
 
@@ -121,46 +123,57 @@ Schema changes live in `backend/src/db/migrations/` as numbered SQL files (`001_
 
 ## Deploying to production
 
-On the server (with Docker and the Let's Encrypt certificates already in place):
+Production has three parts, all on free plans to start:
 
-```bash
-git pull
-docker compose up -d --build
-```
+| Part | Where | Notes |
+| :--- | :--- | :--- |
+| Frontend | [Vercel](https://vercel.com) | Builds `frontend/`. `frontend/vercel.json` forwards `/api/*` to the backend, so the site and API share one address and the sign-in cookie stays first-party. |
+| Backend + Redis | [Render](https://render.com) | `render.yaml` (Blueprint) creates the API and a Key Value (Redis) instance in Singapore. |
+| Database | [Neon](https://neon.tech) | Postgres. The schema is created automatically on first start. |
 
-Before the first deploy of this version, check `.env` on the server:
+**First deploy**
 
-- [ ] `JWT_SECRET` is a new random value (not the old placeholder). Changing it signs everyone out once.
-- [ ] `NODE_ENV=production`, `FRONTEND_URL` and `ALLOWED_ORIGIN` are your `https://` domain.
-- [ ] Email is configured (`MAIL_PROVIDER=sendgrid` + key + verified `MAIL_FROM`).
-- [ ] Razorpay keys, plan ID and webhook secret are set if billing is enabled.
-- [ ] Optional: `SENTRY_DSN`.
+1. **Neon**: create a project (region: AWS Singapore) and copy its connection string.
+2. **Brevo**: verify a sender and create an API key (see [Setting up email](#setting-up-email-brevo)).
+3. **Render**: New → Blueprint → pick this repository. Fill in the values it asks for: `DATABASE_URL` (Neon), `FRONTEND_URL` (the Vercel address), Brevo, Google and Razorpay settings. `JWT_SECRET` is generated for you.
+4. **Vercel**: Add New → Project → this repository, **Root Directory `frontend`**. If Render gave the API a different address than `taskflow-api.onrender.com`, change it in `frontend/vercel.json` first.
+5. **Google sign-in**: in Google Cloud Console → Credentials, add `https://<vercel address>/api/auth/google/callback` as an authorised redirect URI.
+6. **Razorpay**: add a webhook to `https://<vercel address>/api/billing/webhook` (see [Billing](#billing)).
 
-`docker compose ps` should show every service as healthy. The backend's readiness check is `GET /health/ready` (checks Postgres and Redis).
+After that, every push to `main` redeploys both automatically.
+
+**Free-plan limits to know about**
+- Render's free backend sleeps after 15 minutes without visitors; the next visit takes about a minute. Upgrading the service to Starter ($7/month) keeps it awake. Nothing in the code changes.
+- Render's free plan blocks SMTP, which is why production uses Brevo's HTTP API.
+- Neon's free plan has 1 GB of storage, shared by data and file attachments.
+- Render's free Key Value keeps data in memory only. A restart clears rate-limit counters and sign-out flags, which is harmless: sessions themselves live in Postgres.
+
+The backend's readiness check is `GET /health/ready` (Postgres and Redis reachable).
 
 ## Backups
 
-The production compose file includes a `backup` service that saves a compressed Postgres dump to `./backups/` every 24 hours and deletes dumps older than 14 days (change `BACKUP_INTERVAL_HOURS` / `BACKUP_KEEP_DAYS` in `docker-compose.yml`).
+Neon keeps a short history of the database that you can restore from (Neon dashboard → Backup & Restore; the window depends on your Neon plan). For your own copies, run this from any computer with Postgres tools installed:
 
-- Copy `./backups/` off the server regularly (e.g. to cloud storage). A backup on the same disk doesn't survive losing that disk.
-- To restore (replaces the current database):
-  ```bash
-  ./scripts/restore.sh backups/taskmanager-YYYYMMDD-HHMMSS.dump
-  ```
-- Test a restore every now and then.
+```bash
+pg_dump --format=custom --no-owner "<Neon connection string>" > taskflow-$(date +%Y%m%d).dump
+# restore into an empty database:
+pg_restore --no-owner --dbname "<connection string>" taskflow-YYYYMMDD.dump
+```
+
+Test a restore every now and then.
 
 ## Monitoring
 
-- **Logs**: in production the backend writes one JSON line per request (request ID, user, workspace, status, duration). `docker compose logs -f backend` to follow them. Server errors return a `requestId` that matches the log line.
-- **Errors**: set `SENTRY_DSN` (backend) to send unexpected errors to [Sentry](https://sentry.io). For the frontend, build with `VITE_SENTRY_DSN` (Docker build arg). Cookies and auth headers are never sent.
+- **Logs**: in production the backend writes one JSON line per request (request ID, user, workspace, status, duration). Follow them in Render → taskflow-api → Logs. Server errors return a `requestId` that matches the log line.
+- **Errors**: set `SENTRY_DSN` (backend) to send unexpected errors to [Sentry](https://sentry.io). For the frontend, set `VITE_SENTRY_DSN` in Vercel's environment variables. Cookies and auth headers are never sent.
 - **Health**: `GET /health` (process up) and `GET /health/ready` (database and Redis reachable).
 
 ## Billing
 
 | Plan | Price | Limits |
 | :--- | :--- | :--- |
-| Free | ₹0 | 5 members (pending invitations count), 100 tasks |
-| Pro | ₹799 / month per workspace | Unlimited members and tasks |
+| Free | ₹0 | 5 members (pending invitations count), 100 tasks, 50 MB of files |
+| Pro | ₹799 / month per workspace | Unlimited members and tasks, 500 MB of files |
 
 Limits live in `backend/src/modules/billing/plans.js`. Workspaces that drop back to Free keep all their data; they just can't add more members or tasks while over the limit.
 
@@ -177,11 +190,11 @@ Limits live in `backend/src/modules/billing/plans.js`. Workspaces that drop back
 2. **Subscriptions → Plans → Create plan**: ₹799, billing every 1 month. Copy the plan ID (`plan_…`) into `RAZORPAY_PRO_PLAN_ID`.
 3. **Account & Settings → API Keys**: generate a key; put the key ID and secret in `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET`.
 4. **Account & Settings → Webhooks → Add new webhook**:
-   - URL: `https://<your-domain>/api/billing/webhook`
+   - URL: `https://<vercel address>/api/billing/webhook`
    - Secret: any long random string; put the same value in `RAZORPAY_WEBHOOK_SECRET`
    - Events: all `subscription.*` events (at least activated, charged, pending, halted, cancelled, completed, paused, resumed).
-5. Restart the backend and upgrade a test workspace using Razorpay's [test cards](https://razorpay.com/docs/payments/payments/test-card-details/).
-6. When everything works, repeat steps 2–4 in **Live mode** (live keys, live plan, live webhook) and update `.env`.
+5. Redeploy the backend and upgrade a test workspace using Razorpay's [test cards](https://razorpay.com/docs/payments/payments/test-card-details/).
+6. When everything works, repeat steps 2–4 in **Live mode** (live keys, live plan, live webhook) and update the values in Render → taskflow-api → Environment.
 
 Before Razorpay activates live payments it reviews your site. Fill in your business details in `frontend/src/config/site.js` (they appear on the Terms, Privacy, Cancellation & Refunds and Contact pages and are linked from the sign-in page and billing page), and have the policies reviewed for your business.
 
@@ -205,7 +218,7 @@ frontend/
     contexts/           Auth (session) and theme
     lib/                HTTP client (token refresh), monitoring
 nginx/                  Production reverse proxy (HTTPS)
-scripts/                Backup and restore
+render.yaml             Render Blueprint (backend + Key Value)
 ```
 
 ---

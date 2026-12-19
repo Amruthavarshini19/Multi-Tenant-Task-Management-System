@@ -1,0 +1,71 @@
+# Render Blueprint: the TaskFlow API and its Redis-compatible Key Value store.
+# The frontend is deployed separately on Vercel (see frontend/vercel.json),
+# and the database is on Neon. Values marked `sync: false` are entered in
+# Render's dashboard when the Blueprint is first created; they never live in git.
+services:
+  - type: web
+    name: taskflow-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: npm ci --omit=dev
+    startCommand: node src/server.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      # Visitor → Vercel → Render's load balancer → app
+      - key: TRUST_PROXY_HOPS
+        value: "2"
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: taskflow-redis
+          property: connectionString
+      - key: MAIL_PROVIDER
+        value: brevo
+      - key: MAIL_FROM_NAME
+        value: TaskFlow
+      # Neon connection string (Neon dashboard → Connect)
+      - key: DATABASE_URL
+        sync: false
+      # The Vercel address, e.g. https://taskflow-xyz.vercel.app
+      - key: FRONTEND_URL
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      # A sender verified in Brevo (Senders & IP → Senders)
+      - key: MAIL_FROM
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      # https://<vercel address>/api/auth/google/callback
+      - key: GOOGLE_CALLBACK_URL
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_PRO_PLAN_ID
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+
+  - type: keyvalue
+    name: taskflow-redis
+    plan: free
+    region: singapore
+    # Reachable only from services in this Render workspace
+    ipAllowList: []
+    # Rate limits and session flags must not be evicted silently
+    maxmemoryPolicy: noeviction
