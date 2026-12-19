@@ -8,6 +8,7 @@ import { createSession } from "../auth/session.service.js";
 import { sendSession, meta } from "../auth/auth.controller.js";
 import * as invites from "./invite.service.js";
 import { assertCanAddMember } from "../billing/plans.js";
+import { assertNotDemo } from "../demo/demo.service.js";
 
 const inviteRouter = Router();
 
@@ -29,6 +30,7 @@ inviteRouter.get("/", asyncWrap(async (req, res) => {
 }));
 
 inviteRouter.post("/", strictLimiter, asyncWrap(async (req, res) => {
+    await assertNotDemo(req.user.userId, "Inviting people by email");
     const invite = await invites.createInvite({
         orgId: req.user.orgId, orgName: req.user.orgName, actorId: req.user.userId,
         email: req.body.email, role: req.body.role,

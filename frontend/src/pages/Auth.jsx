@@ -5,6 +5,7 @@ import { LayoutDashboard, Mail, Lock, Building2, Loader2, ArrowRight, KeyRound, 
 import { emailProblem } from '../utils/email';
 import { Link } from 'react-router-dom';
 import { LegalFooter } from './Legal';
+import DemoButton from '../components/DemoButton';
 import ThemeToggle from '../components/ThemeToggle';
 
 const Auth = () => {
@@ -373,6 +374,10 @@ const Auth = () => {
             </p>
           </>
           )}
+          <div className="text-center text-sm text-muted-foreground">
+            Just looking around?{' '}
+            <DemoButton className="inline-flex items-center gap-1.5 font-semibold text-primary hover:underline disabled:opacity-70">Try the live demo</DemoButton>
+          </div>
           <LegalFooter className="justify-center pt-4" />
         </div>
       </div>

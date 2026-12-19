@@ -38,6 +38,14 @@ export const authLimiter = limiter({
 });
 
 // Actions that send email (sign-up, forgot password, resend link): per IP
+// New demo workspaces: generous for a shared office network, but bounded
+export const demoLimiter = limiter({
+    windowMs: 60 * 60 * 1000,
+    limit: 20,
+    store: store("demo"),
+    handler: tooMany("Too many demo workspaces from your network. Please try again in an hour."),
+});
+
 export const strictLimiter = limiter({
     windowMs: 60 * 60 * 1000,
     limit: 10,

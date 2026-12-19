@@ -177,6 +177,8 @@ async function sendViaBrevo({ to, subject, html }) {
 }
 
 export async function sendMail({ to, subject, html }) {
+  // Demo accounts use the reserved .invalid domain: there's no inbox to send to
+  if (/\.demo\.taskflow\.invalid$/i.test(String(to))) return;
   const p = provider();
   try {
     if (p === "brevo") return await sendViaBrevo({ to, subject, html });

@@ -5,6 +5,7 @@ import { asyncWrap } from "../../middlewares/errorHandler.js";
 import { verifyWebhookSignature } from "./razorpay.js";
 import * as billing from "./billing.service.js";
 import { onBeforeWorkspaceDelete } from "../organizations/org.routes.js";
+import { assertNotDemo } from "../demo/demo.service.js";
 
 const billingRouter = Router();
 
@@ -33,6 +34,8 @@ billingRouter.get("/", asyncWrap(async (req, res) => {
 }));
 
 billingRouter.post("/checkout", authorize("admin"), asyncWrap(async (req, res) => {
+    if (!String(process.env.RAZORPAY_KEY_ID || "").startsWith("rzp_test_"))
+        await assertNotDemo(req.user.userId, "Paying for Pro");
     res.json(await billing.startCheckout(req.user));
 }));
 

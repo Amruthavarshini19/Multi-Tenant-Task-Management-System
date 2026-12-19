@@ -169,7 +169,7 @@ const Settings = () => {
           </section>
 
           {/* Security & Password */}
-          <section className="bg-card border border-border shadow-sm rounded-3xl p-8">
+          {!user?.isDemo && <section className="bg-card border border-border shadow-sm rounded-3xl p-8">
             <SectionHeader icon={Shield} title="Password" description={me && !me.has_password
               ? 'You sign in with Google. Set a password to also sign in with your email.'
               : 'Changing your password signs you out on your other devices.'} />
@@ -201,7 +201,7 @@ const Settings = () => {
                 {passwordConfig.loading ? 'Saving...' : me && !me.has_password ? 'Set Password' : 'Update Password'}
               </button>
             </form>
-          </section>
+          </section>}
 
           {/* Admin Context */}
           {user?.role === 'admin' && (

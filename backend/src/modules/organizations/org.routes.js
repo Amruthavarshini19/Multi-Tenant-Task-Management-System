@@ -13,6 +13,7 @@ const revokeOrgSessionsAfterDelete = (userId) => revokeUserAccessTokens(userId);
 import { sendSession } from "../auth/auth.controller.js";
 import { createAuditEntry } from "../audit/audit.service.js";
 import { setUpNewWorkspace, getOnboarding, dismissOnboarding } from "../projects/onboarding.js";
+import { assertNotDemo } from "../demo/demo.service.js";
 
 const orgRouter = Router();
 orgRouter.use(authenticate);
@@ -52,6 +53,7 @@ orgRouter.get("/mine", asyncWrap(async (req, res) => {
 
 // Create another workspace and switch to it
 orgRouter.post("/", asyncWrap(async (req, res) => {
+    await assertNotDemo(req.user.userId, "Creating more workspaces");
     const name = cleanName(req.body.name);
     const client = await db.connect();
     let org;

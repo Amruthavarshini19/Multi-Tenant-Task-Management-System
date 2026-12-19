@@ -7,6 +7,7 @@ import { asyncWrap } from "../../middlewares/errorHandler.js";
 import { revokeAllSessions } from "../auth/session.service.js";
 import { listMembers, changeRole, removeMember } from "./members.service.js";
 import { httpError, isUuid } from "../../utils/http.js";
+import { assertNotDemo } from "../demo/demo.service.js";
 
 const userRouter = Router();
 userRouter.use(authenticate);
@@ -52,6 +53,7 @@ userRouter.delete("/:id", authorize("admin"), asyncWrap(async (req, res) => {
 
 // Any signed-in user: change password (other devices are signed out)
 userRouter.put("/password", asyncWrap(async (req, res) => {
+    await assertNotDemo(req.user.userId, "Setting a password");
     const { currentPassword, newPassword } = req.body;
     const { rows: [user] } = await db.query("SELECT password FROM users WHERE id = $1", [req.user.userId]);
     if (!user) throw httpError(404, "User not found");

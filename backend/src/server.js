@@ -4,13 +4,17 @@ const { app } = await import("./app.js");
 import { connectDB } from "./config/db.js";
 import { checkConfig } from "./config/checkConfig.js";
 import { startDueReminderJob } from "./jobs/dueReminders.js";
+import { startDemoCleanupJob } from "./jobs/demoCleanup.js";
 
 checkConfig();
 await connectDB();
 
 const port = Number(process.env.PORT || 4000);
 const server = app.listen(port, () => console.log(`Server running on :${port}`));
-if (process.env.DISABLE_JOBS !== "true") startDueReminderJob();
+if (process.env.DISABLE_JOBS !== "true") {
+    startDueReminderJob();
+    startDemoCleanupJob();
+}
 
 // Let in-flight requests finish when Docker stops the container
 const shutdown = (signal) => {

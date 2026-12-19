@@ -40,6 +40,12 @@ export const AuthProvider = ({ children }) => {
     return data;
   }, []);
 
+  // A fresh, private demo workspace; no sign-up needed
+  const startDemo = async () => {
+    const { data } = await axios.post('/api/auth/demo', null, { _skipAuthRetry: true });
+    return applySession(data);
+  };
+
   const login = async (email, password) => {
     const { data } = await axios.post('/api/auth/login', { email, password }, { _skipAuthRetry: true });
     return applySession(data);
@@ -70,7 +76,7 @@ export const AuthProvider = ({ children }) => {
   }, [endSession]);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, setUser, applySession, switchOrg, reloadSession }}>
+    <AuthContext.Provider value={{ user, loading, login, startDemo, register, logout, setUser, applySession, switchOrg, reloadSession }}>
       {children}
     </AuthContext.Provider>
   );

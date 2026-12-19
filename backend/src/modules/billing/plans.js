@@ -21,7 +21,7 @@ export function effectivePlan(org) {
 export async function getOrgBilling(orgId, client = db) {
     const { rows: [org] } = await client.query(
         `SELECT id, name, plan, rzp_subscription_id, subscription_status, current_period_end,
-                cancel_at_period_end, billing_admin_id, plan_updated_at
+                cancel_at_period_end, billing_admin_id, plan_updated_at, is_demo
          FROM organizations WHERE id = $1`, [orgId]);
     if (!org) throw httpError(404, "Workspace not found");
     return { ...org, effective_plan: effectivePlan(org) };
@@ -61,6 +61,13 @@ export async function assertCanAddTask(orgId) {
 
 export async function assertCanStore(orgId, bytes) {
     const org = await getOrgBilling(orgId);
+    if (org.is_demo) {
+        const { storage_bytes } = await getUsage(orgId);
+        const demoMb = Number(process.env.DEMO_STORAGE_MB || 5);
+        if (storage_bytes + bytes > demoMb * 1024 * 1024)
+            throw httpError(402, `Demo workspaces can hold ${demoMb} MB of files. Sign up for a free workspace for more.`, "PLAN_LIMIT");
+        return;
+    }
     const maxMb = PLANS[org.effective_plan].limits.storageMb;
     const u = await getUsage(orgId);
     if (u.storage_bytes + bytes > maxMb * 1024 * 1024) {

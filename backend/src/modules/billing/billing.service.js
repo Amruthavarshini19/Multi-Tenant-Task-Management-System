@@ -21,6 +21,8 @@ export async function getBillingStatus(orgId) {
         } : null,
         billingConfigured: rzp.isConfigured(),
         keyId: rzp.isConfigured() ? process.env.RAZORPAY_KEY_ID : null,
+        // Test keys: no real money moves, so the page can say so and show a test card
+        testMode: rzp.isConfigured() && String(process.env.RAZORPAY_KEY_ID).startsWith("rzp_test_"),
     };
 }
 

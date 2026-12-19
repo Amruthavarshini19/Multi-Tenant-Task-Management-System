@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { Link } from 'react-router-dom';
-import { CreditCard, Check, Loader2, AlertTriangle, Sparkles, Users, CheckSquare } from 'lucide-react';
+import { CreditCard, Check, Loader2, AlertTriangle, Sparkles, Users, CheckSquare, FlaskConical } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import ThemeToggle from '../components/ThemeToggle';
 import NotificationBell from '../components/NotificationBell';
@@ -118,6 +118,18 @@ const Billing = () => {
             <div className="h-48 glass-card rounded-3xl animate-pulse" />
           ) : (
             <>
+              {status.testMode && (
+                <section aria-label="Demo payments" className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-5 text-sm flex gap-3">
+                  <FlaskConical className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="font-semibold">Demo: payments are in Razorpay test mode. No real money is charged.</p>
+                    <p className="text-muted-foreground">
+                      To try the upgrade, use card <span className="font-mono font-semibold text-foreground select-all">4718 6091 0820 4366</span>, any future expiry date, any CVV,
+                      and any OTP Razorpay asks for. You can cancel afterwards from this page.
+                    </p>
+                  </div>
+                </section>
+              )}
               <section className="bg-card border border-border rounded-3xl p-8 grid md:grid-cols-2 gap-8">
                 <div className="space-y-3">
                   <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Current plan</p>
@@ -152,8 +164,8 @@ const Billing = () => {
               </section>
 
               <section className="grid md:grid-cols-2 gap-6">
-                {[{ p: free, features: [`Up to ${free.limits.members} members`, `Up to ${free.limits.tasks} tasks`, 'Kanban board, comments, labels', 'Email notifications', 'Audit log'] },
-                  { p: pro, features: ['Unlimited members', 'Unlimited tasks', 'Everything in Free'] }].map(({ p, features }) => {
+                {[{ p: free, features: [`Up to ${free.limits.members} members`, `Up to ${free.limits.tasks} tasks`, `${free.limits.storageMb} MB of file storage`, 'Projects, boards, comments, @mentions', 'Email notifications and audit log'] },
+                  { p: pro, features: ['Unlimited members', 'Unlimited tasks', `${pro.limits.storageMb} MB of file storage`, 'Everything in Free'] }].map(({ p, features }) => {
                   const current = plan === p.id;
                   return (
                     <div key={p.id} className={`rounded-3xl p-8 border-2 ${p.id === 'pro' ? 'border-primary/40 bg-primary/5' : 'border-border bg-card'}`}>

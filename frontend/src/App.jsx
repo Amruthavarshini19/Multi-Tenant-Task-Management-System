@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ProjectsProvider } from './contexts/ProjectsContext';
 import GlobalTaskDrawer from './components/GlobalTaskDrawer';
+import DemoBanner from './components/DemoBanner';
 import { ThemeProvider } from './contexts/ThemeContext';
 import Auth from './pages/Auth';
 import Dashboard from './pages/Dashboard';
@@ -25,7 +26,7 @@ const ProtectedRoute = ({ children }) => {
   if (loading) return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
   if (!user) return <Navigate to="/auth" />;
   // Keyed by workspace: switching workspace remounts the page so it reloads its data
-  return <React.Fragment key={user.orgId}>{children}<GlobalTaskDrawer /></React.Fragment>;
+  return <React.Fragment key={user.orgId}><DemoBanner />{children}<GlobalTaskDrawer /></React.Fragment>;
 };
 
 const AppRoutes = () => {

@@ -5,6 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 import ThemeToggle from '../components/ThemeToggle';
 import { LegalFooter } from './Legal';
 import { SITE, PUBLIC_PLANS } from '../config/site';
+import DemoButton from '../components/DemoButton';
 
 const FEATURES = [
   { icon: Columns3, title: 'Projects your way', text: 'Each project gets its own board with custom columns, plus a sortable list view.' },
@@ -84,9 +85,9 @@ const Home = () => {
             <Link to="/auth?mode=signup" className="h-12 px-6 rounded-xl bg-primary text-primary-foreground font-semibold flex items-center gap-2 transition-all duration-300 hover:shadow-[0_0_28px_-4px_var(--color-primary)] hover:brightness-110">
               Create a free workspace <ArrowRight className="w-4 h-4" />
             </Link>
-            <Link to="/pricing" className="h-12 px-6 rounded-xl border border-border font-semibold flex items-center transition-all duration-300 hover:border-primary/50 hover:bg-primary/5">See pricing</Link>
+            <DemoButton className="h-12 px-6 rounded-xl border border-primary/40 font-semibold flex items-center gap-2 transition-all duration-300 hover:border-primary hover:bg-primary/5 hover:shadow-[0_0_24px_-6px_var(--color-primary)] disabled:opacity-70" />
           </div>
-          <p className="mt-3 text-xs text-muted-foreground">Free forever for up to 5 people. No card needed.</p>
+          <p className="mt-3 text-xs text-muted-foreground">Free forever for up to 5 people. No card needed. The demo needs no sign-up: you get your own sample workspace with a team and projects.</p>
         </section>
 
         <section aria-labelledby="features" className="max-w-6xl mx-auto px-6 py-12">

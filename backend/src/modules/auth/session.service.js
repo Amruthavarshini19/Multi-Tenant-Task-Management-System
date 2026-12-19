@@ -27,7 +27,7 @@ async function signAccessToken({ user, org, sessionId }) {
 }
 
 function publicUser(user, org) {
-    return { id: user.id, role: user.role, email: user.email, orgId: org.id, orgName: org.name };
+    return { id: user.id, role: user.role, email: user.email, orgId: org.id, orgName: org.name, isDemo: Boolean(user.is_demo) };
 }
 
 /**
@@ -36,7 +36,7 @@ function publicUser(user, org) {
  */
 export async function loadUserAndOrg(userId, orgId = null) {
     const { rows: [row] } = await db.query(
-        `SELECT u.id, u.email, u.email_verified, m.role, o.id AS org_id, o.name AS org_name
+        `SELECT u.id, u.email, u.email_verified, u.is_demo, m.role, o.id AS org_id, o.name AS org_name
          FROM users u
          JOIN memberships m ON m.user_id = u.id
          JOIN organizations o ON o.id = m.org_id
@@ -44,7 +44,7 @@ export async function loadUserAndOrg(userId, orgId = null) {
          ORDER BY (m.org_id = u.org_id) DESC NULLS LAST, m.created_at ASC
          LIMIT 1`, [userId, orgId]);
     if (!row) return null;
-    return { user: { id: row.id, email: row.email, role: row.role, email_verified: row.email_verified },
+    return { user: { id: row.id, email: row.email, role: row.role, email_verified: row.email_verified, is_demo: row.is_demo },
              org: { id: row.org_id, name: row.org_name } };
 }
 

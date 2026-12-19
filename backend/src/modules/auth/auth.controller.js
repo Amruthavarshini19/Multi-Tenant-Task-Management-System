@@ -1,6 +1,7 @@
 import * as authService from "./auth.service.js";
 import { refreshSession, switchSessionOrg, refreshCookieOptions, REFRESH_COOKIE } from "./session.service.js";
 import { asyncWrap } from "../../middlewares/errorHandler.js";
+import { startDemo } from "../demo/demo.service.js";
 
 const meta = (req) => ({ userAgent: req.get("user-agent"), ip: req.ip });
 
@@ -33,6 +34,11 @@ export const resendVerification = asyncWrap(async (req, res) => {
     if (!email) return res.status(400).json({ error: "Email is required" });
     await authService.resendVerification(email);
     res.json({ message: "If that account needs verifying, a new link has been sent." });
+});
+
+// One click: a fresh, private demo workspace (deleted after a day)
+export const demo = asyncWrap(async (req, res) => {
+    sendSession(res, await startDemo(meta(req)), 201);
 });
 
 export const login = asyncWrap(async (req, res) => {
