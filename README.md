@@ -76,7 +76,7 @@ All settings live in `.env` (never commit it). `.env.example` lists every option
 | `ALLOWED_ORIGIN` | no | Extra origins allowed to call the API directly (comma-separated) |
 | `NODE_ENV` | yes | `production` on the server |
 | `COOKIE_SECURE` | no | Defaults to `true` in production. Set `false` only for plain-http local testing. |
-| `TRUST_PROXY_HOPS` | no | Number of proxies in front of the backend (local nginx = `1`, the default; Vercel → Render = `2`) |
+| `TRUST_PROXY_HOPS` | no | Number of proxies in front of the backend (local nginx = `1`, the default; Vercel → Render = `4`). Set `LOG_FORWARDED_CHAIN=on` to log the `X-Forwarded-For` chain and count them. |
 | `MAIL_PROVIDER` | yes | `brevo`, `sendgrid`, `gmail` or `log` (log = print only, local testing) |
 | `BREVO_API_KEY` | Brevo | Brevo API key (SMTP & API → API Keys) |
 | `MAIL_FROM`, `MAIL_FROM_NAME` | Brevo/SendGrid | Sender address (verified with the provider) and display name |

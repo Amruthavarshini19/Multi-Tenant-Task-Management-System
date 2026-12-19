@@ -36,7 +36,7 @@ if (process.env.NODE_ENV !== "test") {
     const json = (tokens, req, res) => JSON.stringify({
         time: new Date().toISOString(), level: res.statusCode >= 500 ? "error" : "info", msg: "request",
         requestId: tokens.id(req), method: req.method, path: tokens.url(req), status: Number(tokens.status(req, res)),
-        durationMs: Number(tokens["response-time"](req, res)), ip: req.ip, fwd: process.env.LOG_FORWARDED_CHAIN === "off" ? undefined : req.headers["x-forwarded-for"], userId: tokens.user(req), orgId: tokens.org(req),
+        durationMs: Number(tokens["response-time"](req, res)), ip: req.ip, fwd: process.env.LOG_FORWARDED_CHAIN === "on" ? req.headers["x-forwarded-for"] : undefined, userId: tokens.user(req), orgId: tokens.org(req),
     });
     app.use(morgan(process.env.NODE_ENV === "production" ? json : ":id :remote-addr :method :url :status :response-time ms", {
         skip: (req) => req.path.startsWith("/health") || req.originalUrl.startsWith("/api/events"),

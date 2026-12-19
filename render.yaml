@@ -18,9 +18,10 @@ services:
         value: production
       - key: NODE_VERSION
         value: "22"
-      # Visitor → Vercel → Render's load balancer → app
+      # Visitor → Vercel → Cloudflare (Render's edge) → Render's proxy → app.
+      # Measured with LOG_FORWARDED_CHAIN=on, which logs X-Forwarded-For.
       - key: TRUST_PROXY_HOPS
-        value: "2"
+        value: "4"
       - key: DB_POOL_SIZE
         value: "5"
       - key: JWT_SECRET
