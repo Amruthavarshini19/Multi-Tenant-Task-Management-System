@@ -136,7 +136,7 @@ Production has three parts, all on free plans to start:
 1. **Neon**: create a project (region: AWS Singapore) and copy its connection string.
 2. **Brevo**: verify a sender and create an API key (see [Setting up email](#setting-up-email-brevo)).
 3. **Render**: New → Blueprint → pick this repository. Fill in the values it asks for: `DATABASE_URL` (Neon), `FRONTEND_URL` (the Vercel address), Brevo, Google and Razorpay settings. `JWT_SECRET` is generated for you.
-4. **Vercel**: Add New → Project → this repository, **Root Directory `frontend`**. If Render gave the API a different address than `taskflow-api.onrender.com`, change it in `frontend/vercel.json` first.
+4. **Vercel**: Add New → Project → this repository, **Root Directory `frontend`**. Make sure the Render address in `frontend/vercel.json` matches the API's address in Render (currently `taskflow-api-mjnu.onrender.com`).
 5. **Google sign-in**: in Google Cloud Console → Credentials, add `https://<vercel address>/api/auth/google/callback` as an authorised redirect URI.
 6. **Razorpay**: add a webhook to `https://<vercel address>/api/billing/webhook` (see [Billing](#billing)).
 
