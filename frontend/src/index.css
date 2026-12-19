@@ -60,6 +60,39 @@
   }
 }
 
+/* Public pages: a soft brand glow that brightens and lifts on hover */
+@utility glow-card {
+  position: relative;
+  background: var(--color-background);
+  border: 1px solid color-mix(in srgb, var(--color-primary), transparent 82%);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--color-primary), transparent 96%),
+    0 0 24px -8px color-mix(in srgb, var(--color-primary), transparent 70%);
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s ease, border-color 0.3s ease;
+
+  &:hover, &:focus-within {
+    transform: translateY(-6px);
+    border-color: color-mix(in srgb, var(--color-primary), transparent 45%);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--color-primary), transparent 75%),
+      0 0 40px -4px color-mix(in srgb, var(--color-primary), transparent 55%),
+      0 24px 40px -18px color-mix(in srgb, var(--color-primary), transparent 50%);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: box-shadow 0.3s ease, border-color 0.3s ease;
+    &:hover, &:focus-within { transform: none; }
+  }
+}
+
+/* The highlighted plan glows a little brighter even at rest */
+@utility glow-card-featured {
+  border-color: color-mix(in srgb, var(--color-primary), transparent 35%);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--color-primary), transparent 80%),
+    0 0 45px -6px color-mix(in srgb, var(--color-primary), transparent 55%);
+}
+
 @utility column-card {
   background: linear-gradient(to bottom, color-mix(in srgb, var(--color-muted), transparent 30%), color-mix(in srgb, var(--color-secondary), transparent 60%));
   border: 1px solid color-mix(in srgb, var(--color-border), transparent 50%);
