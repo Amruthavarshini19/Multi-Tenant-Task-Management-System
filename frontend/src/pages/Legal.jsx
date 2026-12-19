@@ -155,10 +155,21 @@ export const About = () => (
       <li>Discuss tasks in comments, @mention teammates, attach files and break work down into checklists.</li>
       <li>Invite your team with roles, keep sensitive projects private, and review an audit log of changes.</li>
     </ul>
-    <h2>Who we are</h2>
-    <p>{SITE.productName} is built and operated by {SITE.businessName} in {SITE.jurisdiction.replace(', India', '')}, India. You can reach us at {SITE.contactEmail}; see the <Link to="/contact" className="underline">Contact</Link> page for our address.</p>
     <h2>Pricing</h2>
     <p>{SITE.productName} is free for teams of up to 5 people. The Pro plan costs ₹799 per workspace per month. See <Link to="/pricing" className="underline">Pricing</Link> for details.</p>
+
+    <section aria-labelledby="owner" className="glow-card rounded-2xl p-6 !mt-12 not-prose">
+      <p className="text-xs font-semibold uppercase tracking-wider text-primary">Owner details</p>
+      <h2 id="owner" className="!mt-2">Who runs {SITE.productName}</h2>
+      <dl className="mt-4 grid sm:grid-cols-[8rem_1fr] gap-x-4 gap-y-2 text-sm">
+        <dt className="text-muted-foreground">Owner</dt>
+        <dd className="font-medium">{SITE.businessName}</dd>
+        <dt className="text-muted-foreground">Based in</dt>
+        <dd className="font-medium">{SITE.jurisdiction}</dd>
+        <dt className="text-muted-foreground">Email</dt>
+        <dd className="font-medium"><a href={`mailto:${SITE.contactEmail}`} className="underline">{SITE.contactEmail}</a></dd>
+      </dl>
+      <p className="mt-4 text-sm text-muted-foreground">Our full address is on the <Link to="/contact" className="underline">Contact</Link> page.</p>
+    </section>
   </Shell>
 );
-
