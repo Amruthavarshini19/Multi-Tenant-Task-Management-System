@@ -36,7 +36,7 @@ export const PublicFooter = () => (
   <footer className="border-t border-border mt-20">
     <div className="max-w-6xl mx-auto px-6 py-10 flex flex-wrap items-center justify-between gap-4">
       <LegalFooter />
-      <p className="text-xs text-muted-foreground">© {new Date().getFullYear()} {SITE.productName}</p>
+      <p className="text-xs text-muted-foreground">© {new Date().getFullYear()} {SITE.productName} · Owned by <span className="font-semibold text-foreground">{SITE.ownerName}</span></p>
     </div>
   </footer>
 );

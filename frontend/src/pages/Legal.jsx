@@ -18,7 +18,10 @@ const Shell = ({ title, children, dated = true }) => (
       <div className="mt-8 space-y-6 text-[15px] leading-relaxed [&_h2]:text-xl [&_h2]:font-bold [&_h2]:mt-10 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:space-y-1">
         {children}
       </div>
-      <LegalFooter className="mt-16" />
+      <div className="mt-16 flex flex-wrap items-center justify-between gap-4">
+        <LegalFooter />
+        <p className="text-xs text-muted-foreground">© {new Date().getFullYear()} {SITE.productName} · Owned by <span className="font-semibold text-foreground">{SITE.ownerName}</span></p>
+      </div>
     </main>
   </div>
 );

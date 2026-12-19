@@ -4,6 +4,7 @@
 export const SITE = {
   productName: 'TaskFlow',
   businessName: 'Amrutha Varshini P',
+  ownerName: 'Amrutha Varshini', // shown in the site footer
   contactEmail: 'amruthavpt@gmail.com',
   contactPhone: '',
   address: 'No. 7, Meigai Vinayagar Street, Kumaran Colony, Vadapalani, Chennai, Tamil Nadu 600026, India',
