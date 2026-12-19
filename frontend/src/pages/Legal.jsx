@@ -71,7 +71,7 @@ export const Privacy = () => (
     <h2>What we collect</h2>
     <ul>
       <li><strong>Account data:</strong> email address, a securely hashed password (never the password itself), and, if you use Google sign-in, your Google account ID and verified email.</li>
-      <li><strong>Workspace content:</strong> tasks, comments, labels and the activity history of your workspace.</li>
+      <li><strong>Workspace content:</strong> projects, tasks, comments, checklists, files you attach, labels and the activity history of your workspace.</li>
       <li><strong>Technical data:</strong> IP address and browser type for signed-in devices, used for security and abuse prevention.</li>
       <li><strong>Billing data:</strong> payments are handled by Razorpay. We store your subscription status, not your card or bank details.</li>
     </ul>
@@ -84,11 +84,11 @@ export const Privacy = () => (
     <p>We don't sell your data or use it for advertising.</p>
     <h2>Who we share it with</h2>
     <ul>
-      <li>Razorpay (payments), our email delivery provider (SendGrid), and our hosting provider, only as needed to run the Service.</li>
+      <li>Razorpay (payments), Brevo (email delivery), and our hosting providers Vercel, Render and Neon, only as needed to run the Service.</li>
       <li>Authorities, if the law requires it.</li>
     </ul>
     <h2>Retention and deletion</h2>
-    <p>Workspace data is kept until the workspace is deleted. Backups are kept for up to 14 days. To delete your account, contact {SITE.contactEmail}.</p>
+    <p>Workspace data is kept until the workspace is deleted. Our database provider keeps short-term recovery copies, which expire automatically. To delete your account, contact {SITE.contactEmail}.</p>
     <h2>Your rights</h2>
     <p>You can ask to see, correct or delete your personal data, subject to applicable law including India's Digital Personal Data Protection Act, 2023. Contact {SITE.contactEmail}.</p>
     <h2>Cookies</h2>
@@ -118,7 +118,7 @@ export const Contact = () => (
     <p>We're happy to help with questions about your account, billing or the Service.</p>
     <ul>
       <li><strong>Email:</strong> {SITE.contactEmail}</li>
-      <li><strong>Phone:</strong> {SITE.contactPhone}</li>
+      {SITE.contactPhone && <li><strong>Phone:</strong> {SITE.contactPhone}</li>}
       <li><strong>Business:</strong> {SITE.businessName}</li>
       <li><strong>Address:</strong> {SITE.address}</li>
     </ul>
