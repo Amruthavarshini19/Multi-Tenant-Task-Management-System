@@ -4,7 +4,7 @@ import Sidebar from '../components/Sidebar';
 import ThemeToggle from '../components/ThemeToggle';
 import NotificationBell from '../components/NotificationBell';
 import { History, User, Activity, ChevronDown, Download, Search, Loader2 } from 'lucide-react';
-import { apiError } from '../components/taskUi';
+import { apiError, displayEmail } from '../components/taskUi';
 
 const ACTION_GROUPS = [
   { value: '', label: 'All events' },
@@ -173,7 +173,7 @@ const AuditLogs = () => {
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-3 flex-wrap">
-                            <span className="font-bold text-sm">{log.actor_email || 'Former member'}</span>
+                            <span className="font-bold text-sm">{displayEmail(log.actor_email) || 'Former member'}</span>
                             {log.actor_role && <span className="text-[10px] font-semibold uppercase text-muted-foreground">{log.actor_role}</span>}
                             <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full border ${actionStyle(log.action)}`}>{log.action}</span>
                           </div>

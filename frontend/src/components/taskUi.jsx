@@ -48,6 +48,9 @@ export const isOverdue = (task) => {
 
 export const shortName = (email) => (email ? email.split('@')[0] : 'Unassigned');
 
+// Demo teammates have made-up addresses; show just their name
+export const displayEmail = (email) => (email && /\.demo\.taskflow\.invalid$/i.test(email) ? email.split('@')[0] : email);
+
 export const apiError = (err, fallback = 'Something went wrong') => err?.response?.data?.error || fallback;
 
 export const PlanLimitNote = () => (

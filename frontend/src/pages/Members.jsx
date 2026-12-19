@@ -6,8 +6,7 @@ import ThemeToggle from '../components/ThemeToggle';
 import NotificationBell from '../components/NotificationBell';
 import { UserPlus, Mail, Shield, User, CheckCircle2, Clock, Trash2, RotateCw, X, Loader2, Send } from 'lucide-react';
 import { emailProblem } from '../utils/email';
-import { PlanLimitNote } from '../components/taskUi';
-import { apiError } from '../components/taskUi';
+import { PlanLimitNote, apiError, displayEmail } from '../components/taskUi';
 
 const Members = () => {
   const { user } = useAuth();
@@ -123,7 +122,7 @@ const Members = () => {
                             )}
                           </div>
                           <p className="text-sm text-muted-foreground mt-1 flex items-center gap-1.5 truncate">
-                            <Mail className="w-3.5 h-3.5 shrink-0" /> {member.email}
+                            <Mail className="w-3.5 h-3.5 shrink-0" /> {displayEmail(member.email)}
                           </p>
                         </div>
                       </div>

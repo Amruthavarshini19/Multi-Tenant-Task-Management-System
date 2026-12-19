@@ -11,7 +11,7 @@ import TaskModal from '../components/TaskModal';
 import TaskDrawer from '../components/TaskDrawer';
 import ProjectModal from '../components/ProjectModal';
 import OnboardingChecklist from '../components/OnboardingChecklist';
-import { PriorityBadge, formatDue, isOverdue } from '../components/taskUi';
+import { PriorityBadge, formatDue, isOverdue, displayEmail } from '../components/taskUi';
 
 const StatCard = ({ title, value, icon: Icon, color, note, tone = 'neutral' }) => (
   <div className="premium-card p-5 rounded-2xl">
@@ -156,7 +156,7 @@ const Dashboard = () => {
                         <div className="w-8 h-8 rounded-full bg-secondary border border-border flex items-center justify-center shrink-0"><User className="w-4 h-4" /></div>
                         <div className="text-sm min-w-0">
                           <p className="font-semibold text-[11px] tracking-wider uppercase text-primary/80">{act.action}</p>
-                          <p className="text-xs font-medium truncate">{act.actor_email || 'Former member'}</p>
+                          <p className="text-xs font-medium truncate">{displayEmail(act.actor_email) || 'Former member'}</p>
                           {(act.task_title || act.diff?.title || act.diff?.name || act.diff?.email) && (
                             <p className="text-xs text-muted-foreground truncate">{act.task_title || act.diff?.title || act.diff?.name || act.diff?.email}</p>
                           )}
