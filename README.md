@@ -1,31 +1,78 @@
 # TaskFlow – Multi-Tenant Task Management
 
-TaskFlow is a task management platform for teams. Each organization ("workspace") is strictly isolated: people only ever see the data of the workspaces they belong to. One account can belong to several workspaces and switch between them.
+[![CI](https://github.com/Amruthavarshini19/Multi-Tenant-Task-Management-System/actions/workflows/ci.yml/badge.svg)](https://github.com/Amruthavarshini19/Multi-Tenant-Task-Management-System/actions/workflows/ci.yml)
+![Node 22](https://img.shields.io/badge/node-22-339933?logo=node.js&logoColor=white)
+![React 19](https://img.shields.io/badge/react-19-61DAFB?logo=react&logoColor=black)
+![PostgreSQL 16](https://img.shields.io/badge/postgres-16-4169E1?logo=postgresql&logoColor=white)
 
-![TaskFlow Dashboard](https://raw.githubusercontent.com/Amruthavarshini19/Multi-Tenant-Task-Management-System/main/frontend/src/assets/hero.png)
+A SaaS task manager for small teams: workspaces, projects with custom boards, live updates, @mentions, file attachments and Razorpay subscriptions. Every workspace's data is isolated, and one account can belong to several workspaces.
+
+**Live:** https://taskflow-teams.vercel.app · **[Try the live demo](https://taskflow-teams.vercel.app)**: one click gives you your own sample workspace with a team and projects, no sign-up needed.
+
+> Hosted on free plans, so the first request after a quiet spell can take up to a minute while the server wakes up. Payments run in Razorpay **test mode**: use card `4718 6091 0820 4366`, any future expiry and any CVV.
+
+![Project board](docs/screenshots/board.jpg)
+
+| | |
+| :---: | :---: |
+| ![Dashboard](docs/screenshots/dashboard.jpg) **Dashboard** | ![Task details](docs/screenshots/task.jpg) **Task details: comments, checklist, files, history** |
+| ![List view](docs/screenshots/list.jpg) **Sortable list view** | ![Notifications](docs/screenshots/notifications.jpg) **@mentions and notifications** |
+| ![Dark mode](docs/screenshots/board-dark.jpg) **Dark mode** | ![Billing](docs/screenshots/billing.jpg) **Plans and Razorpay billing** |
 
 ## Features
 
-- **Workspaces** – create several, switch from the sidebar, rename, leave or delete (with type-the-name confirmation).
-- **Real email addresses only** – sign-up and invitations check the address format, block fake and throwaway domains, look up the domain's mail servers, and require clicking an emailed link.
-- **Invitations** – admins invite by email; the person accepts and chooses their own password (or joins with their existing account). Pending invites can be resent or cancelled.
-- **Roles** – admins manage everything; members see and update only the tasks assigned to them. The last admin of a workspace is protected.
-- **Kanban board** – drag-and-drop between columns, priorities, labels, due dates (overdue highlighting), comments, search and filters.
-- **Notifications** – emails when a task is assigned to you and the day before it's due (can be turned off in Settings).
-- **Audit trail** – who did what and when, with filters, paging, expandable change details and CSV export.
-- **Plans and billing** – Free and Pro plans with Razorpay subscriptions (see [Billing](#billing)).
-- **Security** – short-lived access tokens kept in memory, rotating refresh tokens in an httpOnly cookie, instant logout, rate limits and account lockout, CSRF-protected Google sign-in.
+- **Workspaces and roles**: create several workspaces and switch between them. Admins manage people, projects and billing; members see every task in the projects they can access, comment on any of them, and change the ones assigned to them.
+- **Projects and boards**: each project has its own columns (rename, add, reorder), drag-and-drop with saved order, a sortable list view, and private projects visible only to chosen members.
+- **Tasks**: priorities, labels, due dates with overdue highlighting, checklists, file attachments with image preview, comments with @mentions, and a full change history.
+- **My work**: everything assigned to you across projects, grouped into overdue, today, this week and later.
+- **Live updates**: boards, lists, the sidebar and the notification bell update instantly when teammates make changes.
+- **Notifications**: in-app bell plus email for assignments, mentions and tasks due tomorrow (can be turned off).
+- **Invitations and real email addresses**: invite by email; sign-up and invites reject throwaway domains, check the domain's mail servers, and require clicking an emailed link. Google sign-in is supported.
+- **Audit log**: who did what and when, with filters, paging and CSV export.
+- **Plans and billing**: Free (5 members, 100 tasks) and Pro (₹799 per workspace per month) through Razorpay subscriptions.
+- **One-click demo**: a private, pre-filled workspace for each visitor, deleted after 24 hours.
+- **Onboarding**: new workspaces start with example tasks and a getting-started checklist.
+
+## Engineering highlights
+
+- **Tenant isolation**: every query is scoped by workspace and checked against the caller's membership. Tests cover access across workspaces and private projects.
+- **Sessions**: 15-minute access tokens kept only in memory, and rotating refresh tokens in an `httpOnly` cookie, stored hashed. Redis flags make sign-outs, role changes and removals take effect immediately rather than when the token expires.
+- **Live updates**: Server-Sent Events, fanned out through Redis pub/sub so it works across several backend instances. Events carry only IDs; browsers refetch with their own permissions, so private data never leaks through the stream.
+- **Ordering**: fractional positions let drag-and-drop reorder a task with a single-row update.
+- **Payments**: Razorpay checkout signatures are verified on the server, and webhooks are checked with an HMAC over the raw request body. Webhooks can arrive out of order or more than once and are handled safely.
+- **Schema migrations**: numbered SQL files applied at start-up under a Postgres advisory lock, so several instances can start at once safely.
+- **Abuse protection**: Redis-backed rate limits keyed by the visitor's real IP (the proxy chain Vercel → Cloudflare → Render is accounted for), account lockout, and demo workspaces capped per network and in total.
+- **Demo sandbox**: demo accounts use the reserved `.invalid` email domain, so no email is ever sent to them. Risky actions are switched off for them, and an hourly job deletes expired demos and ends their sessions.
+- **Testing**: 61 API tests (Node's test runner and supertest) against real Postgres and Redis, plus frontend lint and build, `npm audit` and Docker builds in CI.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[Browser<br/>React 19 SPA] -->|HTTPS| V[Vercel<br/>static site + /api proxy]
+    V -->|/api/*| A[Render<br/>Node 22 · Express API]
+    A --> P[(Neon<br/>PostgreSQL 16)]
+    A <--> R[(Render Key Value<br/>Redis: sessions, rate limits,<br/>pub/sub for live updates)]
+    A -->|subscriptions| Z[Razorpay]
+    Z -->|signed webhooks| V
+    A -->|transactional email| B[Brevo]
+    G[GitHub Actions<br/>CI + keep-awake ping] -.-> A
+```
+
+The site and the API share one address: Vercel serves the React app and forwards `/api/*` to Render. That keeps the sign-in cookie first-party and avoids CORS. Locally, Docker Compose runs the same pieces behind nginx.
 
 ## Tech stack
 
 | Layer | Technology |
 | :--- | :--- |
 | Frontend | React 19, React Router 7, Tailwind CSS 4, Lucide icons, Vite |
-| Backend | Node.js 22, Express 4, `pg` (plain SQL with versioned migrations) |
-| Data | PostgreSQL 16, Redis 7 (sessions, rate limits, job locks) |
-| Email | SendGrid (or Gmail SMTP) |
-| Payments | Razorpay subscriptions |
-| Infrastructure | Docker Compose, nginx, GitHub Actions CI |
+| Backend | Node.js 22, Express 4, `pg` (plain SQL with versioned migrations), Multer |
+| Data | PostgreSQL 16 (Neon), Redis 7 (sessions, rate limits, pub/sub, job locks) |
+| Real time | Server-Sent Events over Redis pub/sub |
+| Email | Brevo HTTP API (Gmail SMTP and SendGrid also supported) |
+| Payments | Razorpay subscriptions and webhooks |
+| Hosting | Vercel (frontend), Render (API + Key Value), Neon (Postgres) |
+| Tooling | GitHub Actions CI, Dependabot, Docker Compose for local development |
 
 ## Run it locally
 
@@ -85,6 +132,7 @@ All settings live in `.env` (never commit it). `.env.example` lists every option
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` | no | Google sign-in. Leave the placeholders to hide it. Callback: `https://<your-domain>/api/auth/google/callback` |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PRO_PLAN_ID` | billing | See [Billing](#billing) |
 | `FREE_STORAGE_MB`, `PRO_STORAGE_MB` | no | File storage per workspace (defaults 50 and 500). Files are stored in Postgres, so keep these within the database's size. |
+| `DEMO_ENABLED`, `DEMO_TTL_HOURS`, `DEMO_MAX_WORKSPACES`, `DEMO_STORAGE_MB` | no | One-click demo: on by default; demos last 24 hours, at most 200 at once, 5 MB of files each. Set `DEMO_ENABLED=false` to turn it off. |
 | `SENTRY_DSN` | no | Backend error monitoring (see [Monitoring](#monitoring)) |
 
 ### Setting up email (Brevo)
@@ -114,6 +162,8 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request:
 - frontend lint and production build,
 - `npm audit` for known vulnerabilities in production dependencies,
 - Docker image builds.
+
+A second workflow (`keep-awake.yml`) pings the API every 10 minutes so Render's free plan doesn't put it to sleep. Disable it in the Actions tab if you upgrade or don't need it.
 
 Dependabot (`.github/dependabot.yml`) opens weekly pull requests to keep dependencies current; CI checks each one.
 
@@ -206,19 +256,23 @@ backend/
     app.js              Express app (routes, middleware)
     server.js           Start-up: config check, migrations, background jobs
     db/migrations/      Numbered SQL migrations
-    modules/            auth, users, invites, organizations, tasks, audit, billing
+    modules/            auth, users, invites, organizations, projects, tasks,
+                        notifications, audit, billing, demo, events (live updates)
     middlewares/        auth, roles, rate limits, errors
-    jobs/               Due-date reminder emails
-    utils/              Email, notifications, monitoring
+    jobs/               Due-date reminders, demo clean-up
+    utils/              Email, notifications, live-update events, monitoring
   test/                 API tests
 frontend/
   src/
     pages/              One file per screen
-    components/         Board, task drawer, modals, sidebar, workspace switcher
-    contexts/           Auth (session) and theme
-    lib/                HTTP client (token refresh), monitoring
-nginx/                  Production reverse proxy (HTTPS)
+    components/         Board, list, task drawer, mentions, notifications, sidebar
+    contexts/           Auth (session), projects and theme
+    lib/                HTTP client (token refresh), live updates, monitoring
+    config/site.js      Business details shown on the public and legal pages
+docs/screenshots/       Images used in this README
+nginx/                  Local reverse proxy (Docker)
 render.yaml             Render Blueprint (backend + Key Value)
+.github/workflows/      CI and the keep-awake ping
 ```
 
 ---

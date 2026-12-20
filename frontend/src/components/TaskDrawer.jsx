@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { X, Pencil, Trash2, Send, Loader2, Calendar, User, MessageSquare, CheckSquare, Paperclip, History, Download, Plus, FileText } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { PriorityBadge, LabelChips, formatDue, isOverdue, shortName, apiError, PlanLimitNote } from './taskUi';
+import { PriorityBadge, LabelChips, formatDue, isOverdue, shortName, apiError, PlanLimitNote, displayEmail } from './taskUi';
 import TaskModal from './TaskModal';
 import MentionInput, { CommentText } from './MentionInput';
 
@@ -230,7 +230,7 @@ const TaskDrawer = ({ taskId, onClose, onChanged }) => {
                     {comments.map((c) => (
                       <li key={c.id} className="bg-secondary/30 rounded-xl p-3 group">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold">{c.author_email || 'Former member'}</span>
+                          <span className="text-xs font-bold">{displayEmail(c.author_email) || 'Former member'}</span>
                           <span className="flex items-center gap-2">
                             <span className="text-[10px] text-muted-foreground">{new Date(c.created_at).toLocaleString()}</span>
                             {(c.author_id === user?.id || isAdmin) && (
