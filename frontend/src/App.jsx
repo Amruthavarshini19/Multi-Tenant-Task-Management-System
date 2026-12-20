@@ -4,6 +4,8 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ProjectsProvider } from './contexts/ProjectsContext';
 import GlobalTaskDrawer from './components/GlobalTaskDrawer';
 import DemoBanner from './components/DemoBanner';
+import ServerWakeNotice from './components/ServerWakeNotice';
+import './lib/slowServer';
 import { ThemeProvider } from './contexts/ThemeContext';
 import Auth from './pages/Auth';
 import Dashboard from './pages/Dashboard';
@@ -94,6 +96,7 @@ function App() {
           <div className="min-h-screen transition-colors duration-300">
             <ProjectsProvider>
               <AppRoutes />
+              <ServerWakeNotice />
             </ProjectsProvider>
           </div>
         </Router>
